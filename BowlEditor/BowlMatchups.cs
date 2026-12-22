@@ -64,11 +64,11 @@ namespace BowlEditor
             "CFP 5 v 12", "CFP 6 v 11", "CFP 7 v 10", "CFP 8 v 9",
             "Rose Bowl", "Sugar Bowl", "Orange Bowl", "Cotton Bowl", "Peach Bowl", "Fiesta Bowl",
             "Citrus Bowl", "Alamo Bowl", "Reliaquest Bowl", "Pop-Tarts Bowl", "Las Vegas Bowl", "Gator Bowl",
-            "Duke's Mayo Bowl", "Music City Bowl", "Texas Bowl", "Liberty Bowl", "Holiday Bowl", "Sun Bowl", "Rate Bowl",
+            "Duke's Mayo Bowl", "Music City Bowl", "Texas Bowl", "Liberty Bowl", "Holiday Bowl", "Sun Bowl", "Cactus Bowl",
             "Military Bowl", "Birmingham Bowl", "Independence Bowl", "Gasparilla Bowl", "First Responder Bowl",
-            "Fenway Bowl", "Hawai'i Bowl", "Armed Forces Bowl", "New Orleans Bowl", "Boca Raton Bowl", "New Mexico Bowl",
+            "Fenway Bowl", "Poinsettia Bowl", "Hawai'i Bowl", "Armed Forces Bowl", "New Orleans Bowl", "Boca Raton Bowl", "New Mexico Bowl",
             "Famous Idaho Potato Bowl", "Cure Bowl", "Myrtle Beach Bowl", "Arizona Bowl", "68 Ventures Bowl",
-            "Salute to Veterans Bowl", "Xbox Bowl", "Frisco Bowl",
+            "Salute to Veterans Bowl", "Frisco Bowl",
         };
 
         /// <summary>

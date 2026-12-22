@@ -231,13 +231,13 @@ namespace ScheduleMaker
                 }
             }
 
-            const int G5Goal = 2;
+            const int G5Goal = 1;
             var p5OpponentsForG5 = ooc.Count(IsP5GameAnyOpponent);
             if (IsG5(row) && p5OpponentsForG5 > G5Goal)
             {
                 team.G5Note = $"G5 with {p5OpponentsForG5} P5 Opponents.";
             }
-            else if (IsG5(row) && p5OpponentsForG5 <= 1)
+            else if (IsG5(row) && p5OpponentsForG5 < 1)
             {
                 team.G5Note = $"G5 with not enough {p5OpponentsForG5} P5 Opponents.";
             }
