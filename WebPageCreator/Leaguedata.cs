@@ -451,7 +451,11 @@ namespace EA_DB_Editor
                 return CurrentYear - ContinuationData.ContinuationYear;
             }
         }
-        public static int CurrentYear { get; set; }
+
+        private static int currentYear;
+        public static int CurrentYear { 
+            get { return currentYear; } 
+            set { currentYear = value; } }
 
         public static Dictionary<string, BowlChampion> BowlChampions;
 
