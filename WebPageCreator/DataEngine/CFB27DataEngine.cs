@@ -753,7 +753,16 @@ namespace EA_DB_Editor
                 coaches.Add(coach.Key, coach);
             }
 
-            return coaches;
+            return this.ReconcileReturningCoaches(coaches);
+        }
+
+        /// <summary>
+        /// CFB27 hands a coach who retired and returned a brand new id. Look through the baked career files for a
+        /// coach with the same name and a career record that hasn't gone backwards, and reuse that id.
+        /// </summary>
+        public Dictionary<string, Coach> ReconcileReturningCoaches(Dictionary<string, Coach> coaches, List<CoachIdReconciler.Remap> remaps = null)
+        {
+            return CoachIdReconciler.Reconcile(coaches, CoachIdReconciler.BakedDirectory, remaps);
         }
 
         /// <summary>

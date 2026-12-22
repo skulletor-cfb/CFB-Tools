@@ -113,6 +113,7 @@
     <Compile Include="CoachArticles.cs" />
     <Compile Include="CoachAwards.cs" />
     <Compile Include="Coaches.cs" />
+    <Compile Include="CoachIdReconciler.cs" />
     <Compile Include="Compression.cs" />
     <Compile Include="ConfigCopySelection.cs">
       <SubType>Form</SubType>
