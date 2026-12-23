@@ -184,7 +184,7 @@ namespace ScheduleMaker
         private void AddNotes(TeamSeasonSchedule team, int row, int conference, List<ScheduledGame> teamGames, List<ScheduledGame> conferenceGames,
             List<ScheduledGame> ooc, int homeGames, int p5Opponents, int fcsOpponents)
         {
-            var expectedP5Opp = 10 - conferenceGames.Count;
+            var expectedP5Opp = 9 - conferenceGames.Count;
             if (homeGames < 5 && IsP5OrNotreDame(row))
             {
                 team.Notes.Add($"{homeGames} home games.");
@@ -231,13 +231,13 @@ namespace ScheduleMaker
                 }
             }
 
-            const int G5Goal = 1;
+            const int G5Goal = 2;
             var p5OpponentsForG5 = ooc.Count(IsP5GameAnyOpponent);
             if (IsG5(row) && p5OpponentsForG5 > G5Goal)
             {
                 team.G5Note = $"G5 with {p5OpponentsForG5} P5 Opponents.";
             }
-            else if (IsG5(row) && p5OpponentsForG5 < 1)
+            else if (IsG5(row) && p5OpponentsForG5 <= 1)
             {
                 team.G5Note = $"G5 with not enough {p5OpponentsForG5} P5 Opponents.";
             }
