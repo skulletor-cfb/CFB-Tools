@@ -168,7 +168,7 @@ namespace CFB27.Data.Model
             { 41, 987051 }, // Salute to Veterans Bowl
             { 42, 11 }, // Sun Bowl
             { 43, 5 }, // Texas Bowl
-            { 44, 987052 }, // Xbox Bowl
+            { 44, 15 }, // Poinsettia Bowl
             { 0x806385CF, 27 }, // sugar bowl
             { 0x80654CDE, 25 }, // rose bowl
             { 0x80638637, 12 }, // peach bowl
