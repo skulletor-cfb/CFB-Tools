@@ -886,8 +886,8 @@ namespace EA_DB_Editor
                     var siteGames = game.IsKickoffGame ? KickoffGames : NeutralSiteRivalries;
                     if (siteGames.TryGetValue((uint)game.StadiumId, out var siteGame))
                     {
-                        game.GameSite = siteGame.Name;
-                        game.SiteId = siteGame.id;
+                        game.GameSite = siteGame(game).Name;
+                        game.SiteId = siteGame(game).id;
                     }
                 }
 
@@ -926,27 +926,35 @@ namespace EA_DB_Editor
         };
 
         /// <summary>Neutral-site rivalries by stadium: played mid-season, so the save doesn't flag them as kickoff games.</summary>
-        private static Dictionary<uint, (string Name, int id)> NeutralSiteRivalries = new Dictionary<uint, (string Name, int id)>
+        private static Dictionary<uint, Func<ScheduledGame, (string Name, int id)>> NeutralSiteRivalries = new Dictionary<uint, Func<ScheduledGame, (string Name, int id)>>
         {
-            [0x80639E01] = (Name: "World's Largest Outdoor Cocktail Party", id: 183),
-            [0x806385C1] = (Name: "Red River Shootout", id: 182),
+            [0x80639E01] = (game) => (Name: "World's Largest Outdoor Cocktail Party", id: 183),
+            [0x806385C1] = (game) => (Name: "Red River Shootout", id: 182),
         };
 
         /// <summary>Kickoff games (SeasonGame.IsKickoffGame) by stadium, with their NCAA 14 ids.</summary>
-        private static Dictionary<uint, (string Name, int id)> KickoffGames = new Dictionary<uint, (string Name, int id)>
+        private static Dictionary<uint, Func<ScheduledGame, (string Name, int id)>> KickoffGames = new Dictionary<uint, Func<ScheduledGame, (string Name, int id)>>
         {
-            [0x80639DCE] = (Name: "Texas Kickoff", id: 272),
-            [0x806385D0] = (Name: "Allstate Kickoff Classic", id: 271),
-            [0x8095C153] = (Name: "Aer Lingus College Football Classic", id: 261),
-            [0x80639DE7] = (Name: "Cactus Kickoff Classic", id: 22500),
-            [0x806385B3] = (Name: "Duke's Mayo Classic", id: 34596),
-            [0x80654CB9] = (Name: "Metlife Stadium Classic", id: 76729),
-            [0x806A4715] = (Name: "Camping World Kickoff", id: 703724112),
-            [0x806385CF] = (Name: "Louisiana Kickoff", id: 77841),
-            [0x80654CE3] = (Name: "Vegas Kickoff Classic", id: 75076),
-            [0x80639DC0] = (Name: "Music City Kickoff", id: 165165165),
-            [0x80638637] = (Name: "Aflac Kickoff", id: 273),
-            [0x80DA11F2] = (Name: "Union Jack Classic", id: 267762),
+            [0x80639DCE] = (game) => (Name: "Texas Kickoff", id: 272),
+            [0x806385D0] = (game) => (Name: "Allstate Kickoff Classic", id: 271),
+            [0x8095C153] = (game) => (Name: "Aer Lingus College Football Classic", id: 261),
+            [0x80639DE7] = (game) => (Name: "Cactus Kickoff Classic", id: 22500),
+            [0x806385B3] = (game) => (Name: "Duke's Mayo Classic", id: 34596),
+            [0x80654CB9] = (game) => (Name: "Metlife Stadium Classic", id: 76729),
+            [0x806A4715] = (game) => (Name: "Camping World Kickoff", id: 703724112),
+            [0x806385CF] = (game) => (Name: "Louisiana Kickoff", id: 77841),
+            [0x80639DC0] = (game) => (Name: "Music City Kickoff", id: 165165165),
+            [0x80638637] = (game) => (Name: "Aflac Kickoff", id: 273),
+            [0x80DA11F2] = (game) => (Name: "Union Jack Classic", id: 267762),
+            [0x80654CE3] = (game) =>
+            {
+                if (game.Week == 0 && game.GameDay == GameDays["Friday"])
+                {
+                    return (Name: "MGM Classic", id: 999000);
+                }
+
+                return (Name: "Vegas Kickoff Classic", id: 75076);
+            },
         };
 
         /// <summary>Record.Type for Team.GameStatRecords / SeasonStatRecords / CareerStatRecords.</summary>

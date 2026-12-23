@@ -40,6 +40,7 @@ namespace DataBaker.Contracts
             267762, /*Union Jack Classic*/
             270270270, /*CFB Brasil*/
             165165165, /*Music City Kickoff*/
+            999000, /*MGM Classic*/
     };
 
         public static HashSet<int> kickoffGames = new HashSet<int>(
