@@ -687,6 +687,17 @@ namespace ScheduleMaker.TV
 
         public override bool PreassignGame(TelevisedGame game)
         {
+            // Saturday kickoff games are hand crafted
+            if (game.IsKickoffGame && game.Day == 5)
+            {
+                if (game.IsSecOOCGame)
+                {
+                    return !ABC.PreassignGame(game, new TimeSlot(game.GameTimeOfDay, game.Week, day: game.Day), true);
+                }
+
+                return !ESPN.PreassignGame(game, new TimeSlot(game.GameTimeOfDay, game.Week, day: game.Day), true);
+            }
+
             // Iron Bowl is locked into 330 Saturday
             if (game.CheckMatchup(ScheduleBase.Alabama, ScheduleBase.Auburn))
             {

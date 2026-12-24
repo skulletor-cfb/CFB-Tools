@@ -43,6 +43,10 @@ namespace ScheduleMaker
         /// <summary>Ctrl+D: the grid is sorted by week, then day (Tuesday ... Monday, CFB 27's week); Ctrl+H: by week, then home team.</summary>
         private bool sortByDay;
         private static readonly string[] WeekDays = { "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday" };
+        /// <summary>Ctrl+digits: the week typed since Ctrl went down (Ctrl+1 is week 1, Ctrl+1, 1 week 11).</summary>
+        private string weekKeys = string.Empty;
+        // the regular season's last week
+        private const int LastWeek = 14;
 
         public Form1()
         {
@@ -61,6 +65,37 @@ namespace ScheduleMaker
             status.Text = "Ctrl+O to open a preseason dynasty save.";
 
             FormClosing += OnFormClosing;
+
+            // letting go of Ctrl (or leaving the window) ends the week being typed
+            KeyPreview = true;
+            KeyUp += (s, e) =>
+            {
+                if (e.KeyCode == Keys.ControlKey)
+                {
+                    weekKeys = string.Empty;
+                }
+            };
+            Deactivate += (s, e) => weekKeys = string.Empty;
+        }
+
+        /// <summary>Ctrl+digits go to a week (see <see cref="TypeWeekDigit"/>), ahead of the grid and the menu shortcuts.</summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            var key = keyData & Keys.KeyCode;
+            int? digit = key is >= Keys.D0 and <= Keys.D9 ? key - Keys.D0 : key is >= Keys.NumPad0 and <= Keys.NumPad9 ? key - Keys.NumPad0 : null;
+            if ((keyData & Keys.Modifiers) == Keys.Control && digit.HasValue)
+            {
+                // a key held down repeats; only the press counts
+                const long previouslyDown = 1 << 30;
+                if (((long)msg.LParam & previouslyDown) == 0)
+                {
+                    TypeWeekDigit(digit.Value);
+                }
+
+                return true;
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         #region read / save
@@ -797,6 +832,43 @@ namespace ScheduleMaker
         #endregion
 
         #region grid
+
+        /// <summary>
+        /// Ctrl+digit. A digit typed while Ctrl is still down adds to the week (Ctrl+1 goes to week 1, then 1 again to week
+        /// 11); one that can't make a week starts a new one. Goes there with <see cref="GoToWeek"/>.
+        /// </summary>
+        private void TypeWeekDigit(int digit)
+        {
+            var typed = weekKeys + digit;
+            if (weekKeys.Length == 0 || int.Parse(typed) > LastWeek)
+            {
+                typed = digit.ToString();
+            }
+
+            weekKeys = typed;
+            GoToWeek(int.Parse(typed));
+        }
+
+        /// <summary>Selects the week's first row and scrolls it to the top; with no games that week, the next week's.</summary>
+        private void GoToWeek(int week)
+        {
+            var row = grid.Rows.Cast<DataGridViewRow>()
+                .Where(r => r.Tag is ScheduledGame game && game.Week >= week)
+                .OrderBy(r => ((ScheduledGame)r.Tag!).Week)
+                .ThenBy(r => r.Index)
+                .FirstOrDefault();
+            if (row == null)
+            {
+                status.Text = $"No games in week {week} or later.";
+                return;
+            }
+
+            // the read-only column, so landing there doesn't open a cell for editing
+            grid.CurrentCell = row.Cells[conferenceColumn.Index];
+            grid.FirstDisplayedScrollingRowIndex = row.Index;
+            int found = ((ScheduledGame)row.Tag!).Week;
+            status.Text = found == week ? $"Week {week}." : $"No games in week {week}; week {found}.";
+        }
 
         /// <summary>Ctrl+H. Rebuilds the grid sorted by week, then home team, and goes back to the top.</summary>
         private void SortGrid(bool byDay)

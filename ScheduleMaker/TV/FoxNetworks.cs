@@ -226,6 +226,12 @@ namespace ScheduleMaker.TV
 
         public override bool PreassignGame(TelevisedGame game)
         {
+            // fox doesn't broadcast monday/sunday games
+            if (game.Day == 0 || game.Day == 6)
+            {
+                return base.PreassignGame(game);
+            }
+
             // iron skillet battle is great for friday!
             if (game.CheckMatchup(ScheduleBase.SMU, ScheduleBase.TCU))
             {

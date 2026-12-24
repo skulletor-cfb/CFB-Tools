@@ -90,6 +90,7 @@ namespace ScheduleMaker.TV
         public string HomeConference { get; }
         public string AwayConference { get; }
         public bool IsP5G5Game => (HomeTeam.IsP5OrND() && AwayTeam.IsG5()) || (AwayTeam.IsP5OrND() && HomeTeam.IsG5());
+        public bool IsSecOOCGame { get; }
         public TelevisedGame(ScheduledGame game, PreseasonSchedule schedule, IReadOnlyDictionary<(int, int), string> rivalries)
         {
             Record = game;
@@ -123,6 +124,7 @@ namespace ScheduleMaker.TV
             IsFCSGame = AwayTeam.IsFcsTeam() || HomeTeam.IsFcsTeam();
             IsNeutralSite = game.StadiumId != 0;
             IsKickoffGame = game.IsKickoffGame;
+            IsSecOOCGame = (AwayTeam.IsSECTeam() && !HomeTeam.IsSECTeam()) || (!AwayTeam.IsSECTeam() && HomeTeam.IsSECTeam());
 
             score += IsP5G5Game ? 3 : 0;
             score += IsFCSGame ? 1000 : 0;
