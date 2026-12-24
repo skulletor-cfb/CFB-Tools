@@ -87,6 +87,8 @@ namespace EA_DB_Editor
         public CFB27DataEngine(FranchiseFile dynasty)
         {
             this.dynasty = dynasty;
+            // read when a bowl id is, by which time the continuation data is loaded
+            CFBBowl.CalendarYear = () => ContinuationData.ContinuationYear + Utility.StartingYear + this.SeasonIndex;
             this.Teams = dynasty.GetTable<CFBTeam>(TableName.Team, CFBTeam.Transform);
             this.TeamNames = this.Teams.Records.ToDictionary(t => t.TeamId, t => t.DisplayName);
             this.Bowls = dynasty.GetTable<CFBBowl>(TableName.BowlGame, CFBBowl.Transform);
@@ -195,6 +197,11 @@ namespace EA_DB_Editor
         /// <summary>The save's season (SeasonInfo.CurrentSeasonYear), e.g. 2026.</summary>
         public int CurrentSeasonYear => Convert.ToInt32(dynasty.GetPrimaryTable("SeasonInfo").Records.First(r => !r.IsEmpty)["CurrentSeasonYear"]);
 
+        /// <summary>Which season of the dynasty the save is in (0 is the first), as SeasonGame.SeasonYear.</summary>
+        public int SeasonIndex => this.CurrentSeasonYear - Convert.ToInt32(dynasty.GetPrimaryTable("SeasonInfo").Records.First(r => !r.IsEmpty)["BaseCalendarYear"]);
+
+        private Dictionary<int, int> coachIdsByRow = new Dictionary<int, int>();
+
         /// <summary>
         /// This season's coach award credits, for the coaches on staff now (see CoachAwardHistory):
         /// - national 1st and 2nd team All-Americans: the head coach, plus the offensive coordinator for QB-RT or the defensive
@@ -208,8 +215,12 @@ namespace EA_DB_Editor
             var counts = new Dictionary<int, CoachAwardCount>();
             CoachAwardCount For(int coachRow)
             {
-                // the id the site uses: the NCAA 14 id for coaches the continuation file carries over
-                var id = ContinuationData.Instance != null && ContinuationData.Instance.NewToOldCoachMap.TryGetValue(coachRow, out var oldId) ? oldId : coachRow;
+                // the id the site uses: the one ReadCoaches gave him (continuation or returning coach)
+                if (!this.coachIdsByRow.TryGetValue(coachRow, out var id))
+                {
+                    id = ContinuationData.Instance != null && ContinuationData.Instance.NewToOldCoachMap.TryGetValue(coachRow, out var oldId) ? oldId : coachRow;
+                }
+
                 if (!counts.TryGetValue(id, out var count))
                 {
                     counts[id] = count = new CoachAwardCount { CoachId = id };
@@ -317,9 +328,67 @@ namespace EA_DB_Editor
             }
         }
 
+        /// <summary>
+        /// Checks the table against the national champion the save keeps for every earlier season, and fills in a missing
+        /// one. A different winner means the table and the save don't line up: the continuation year wasn't loaded (so
+        /// this save's results would land on the wrong seasons) or the table belongs to another dynasty.
+        /// </summary>
+        private void ReadNationalChampions(Dictionary<string, BowlChampion> bowlChampions, int currentSeason)
+        {
+            var manager = dynasty.GetPrimaryTable("LeagueHistoryManager").Records.First(r => !r.IsEmpty);
+
+            foreach (var yearSummary in dynasty.FollowArray(manager, "LeagueHistory"))
+            {
+                var periodIndex = Convert.ToInt32(yearSummary["PeriodIndex"]);
+                var team = dynasty.Follow(yearSummary.GetReferenceDataByKey("WinningTeamIdentity").Value);
+                if (periodIndex < 0 || periodIndex >= currentSeason || team == null || !CFBTeam.TeamRowToOldTeamIdMap.TryGetValue(team.Index, out var teamId))
+                {
+                    continue;
+                }
+
+                var champion = new BowlChampion
+                {
+                    TeamId = teamId,
+                    Year = periodIndex + ContinuationData.ContinuationYear,
+                    BowlId = BowlChampion.NationalChampionshipGameId,
+                };
+
+                if (bowlChampions.TryGetValue(champion.GetKey(), out var recorded) && recorded.TeamId != champion.TeamId)
+                {
+                    throw new InvalidOperationException(
+                        $"Bowl champions table has team {recorded.TeamId} as the year {champion.Year} national champion, but the save says team {champion.TeamId}. " +
+                        $"Check the continuation year (currently {ContinuationData.ContinuationYear}) and that the table belongs to this dynasty.");
+                }
+
+                bowlChampions[champion.GetKey()] = champion;
+            }
+        }
+
+        /// <summary>
+        /// Adds this save's bowl winners to the table. The save only keeps them for the season being played, so every
+        /// earlier season of the dynasty has to be in the table already; a gap stops the run rather than being saved.
+        /// </summary>
         public void ReadBowlChampions(Dictionary<string, BowlChampion> bowlChampions)
         {
-            // no changes in preseason
+            var currentSeason = this.SeasonIndex;
+
+            this.ReadNationalChampions(bowlChampions, currentSeason);
+
+            var yearsWithBowls = new HashSet<int>(bowlChampions.Values
+                .Where(bc => bc.BowlId != BowlChampion.NationalChampionshipGameId)
+                .Select(bc => bc.Year));
+            var missing = Enumerable.Range(ContinuationData.ContinuationYear, Math.Max(currentSeason, 0))
+                .Where(year => !yearsWithBowls.Contains(year))
+                .ToArray();
+
+            if (missing.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Bowl champions table has no bowl results for year(s) {string.Join(", ", missing)}. " +
+                    "Restore them or generate those seasons from their end-of-season saves, oldest first, before this one.");
+            }
+
+            // no bowl results in preseason
             if (!this.IsSeasonOver())
             {
                 return;
@@ -704,6 +773,7 @@ namespace EA_DB_Editor
         public Dictionary<string, Coach> ReadCoaches(bool isPreseason = false)
         {
             var coaches = new Dictionary<string, Coach>();
+            var coachesByRow = new Dictionary<int, Coach>();
 
             // Coach.AlmaMater is TEAM_ORIGID - 1100 (Florida State 1132 -> 32, Georgia 1134 -> 34)
             var teamIdByAlmaMater = this.Teams.Records
@@ -751,18 +821,22 @@ namespace EA_DB_Editor
                 };
 
                 coaches.Add(coach.Key, coach);
+                coachesByRow[record.Row] = coach;
             }
 
-            return this.ReconcileReturningCoaches(coaches);
+            var reconciled = this.ReconcileReturningCoaches(coaches);
+            this.coachIdsByRow = coachesByRow.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Id);
+            return reconciled;
         }
 
         /// <summary>
         /// CFB27 hands a coach who retired and returned a brand new id. Look through the baked career files for a
-        /// coach with the same name and a career record that hasn't gone backwards, and reuse that id.
+        /// coach with the same name and the same career record going into this season, and reuse that id.
         /// </summary>
         public Dictionary<string, Coach> ReconcileReturningCoaches(Dictionary<string, Coach> coaches, List<CoachIdReconciler.Remap> remaps = null)
         {
-            return CoachIdReconciler.Reconcile(coaches, CoachIdReconciler.BakedDirectory, remaps);
+            var firstSeason = ContinuationData.ContinuationYear + Utility.StartingYear;
+            return CoachIdReconciler.Reconcile(coaches, CoachIdReconciler.BakedDirectory, firstSeason + this.SeasonIndex, firstSeason, remaps);
         }
 
         /// <summary>

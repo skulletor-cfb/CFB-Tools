@@ -79,6 +79,7 @@ namespace EA_DB_Editor
                 return;
 
             Bowls = dataEngine.CreateBowlTable();
+            playoffRoundsByWeek = dataEngine is CFB27DataEngine;
 
             if (!isPreseason)
             {
@@ -117,8 +118,29 @@ namespace EA_DB_Editor
             return false;
         }
 
+        /// <summary>
+        /// CFB 27 picks each season's playoff bowls itself, so its rounds are told apart by week rather than by the
+        /// yearly bowl rotation used for NCAA 14.
+        /// </summary>
+        private static bool playoffRoundsByWeek;
+        private const int CFB27QuarterfinalWeek = 18;
+        private const int CFB27SemifinalWeek = 19;
+
+        // other bowls are played in the same weeks, so the week alone isn't enough
+        private static bool IsPlayoffBowlInWeek(Game g, int week)
+        {
+            return g.Week == week &&
+                TryFindByKey(g.Week, g.GameNumber, out var bowl) &&
+                new[] { RoseBowl, SugarBowl, OrangeBowl, CottonBowl, PeachBowl, FiestaBowl }.Contains(bowl.Id);
+        }
+
         public static bool IsSemiFinal(Game g)
         {
+            if (playoffRoundsByWeek)
+            {
+                return IsPlayoffBowlInWeek(g, CFB27SemifinalWeek);
+            }
+
             if(Form1.CalendarYear < CFP12TeamRoseBowlQFOnlyStartingYear)
             {
                 return IsSemiFinalOld(g);
@@ -168,6 +190,11 @@ namespace EA_DB_Editor
 
         public static bool IsQuarterfinal(Game g)
         {
+            if (playoffRoundsByWeek)
+            {
+                return IsPlayoffBowlInWeek(g, CFB27QuarterfinalWeek);
+            }
+
             if (Form1.CalendarYear < CFP12TeamRoseBowlQFOnlyStartingYear)
             {
                 return IsQuarterfinalOld(g);

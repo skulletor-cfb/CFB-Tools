@@ -63,12 +63,18 @@ namespace CFB27.Data.Model
         [JsonIgnore]
         public long StadiumId { get; set; }
 
+        /// <summary>
+        /// The site's calendar year for the open save, e.g. 2587, which only WebPageCreator knows (it depends on the
+        /// continuation). Without it, bowl ids are those of the current game.
+        /// </summary>
+        public static Func<int> CalendarYear { get; set; } = () => 0;
+
         [JsonIgnore]
         public int BowlId
         {
             get
             {
-                return LookupBowlId(this.Row, this.StadiumId);
+                return LookupBowlId(CalendarYear(), this.Row, this.StadiumId);
             }
         }
 
@@ -76,12 +82,12 @@ namespace CFB27.Data.Model
         /// The NCAA 14 bowl id for a BowlGame row; the rows that rotate between the New Year's Six (CFP quarterfinals and
         /// semifinals, 12-17) aren't in the map, so they go by the stadium the game is played in.
         /// </summary>
-        public static int LookupBowlId(long id, long? bowlGameStadium = null)
+        public static int LookupBowlId(int year, long id, long? bowlGameStadium )
         {
             if (NewBowlIdToOldBowlIdMap.TryGetValue(id, out var classicId) ||
                 (bowlGameStadium.HasValue && NewBowlIdToOldBowlIdMap.TryGetValue(bowlGameStadium.Value, out classicId)))
             {
-                return classicId;
+                return classicId(year);
             }
 
             // playoff bowl
@@ -128,53 +134,62 @@ namespace CFB27.Data.Model
         /// <summary>
         /// bowls 12-17 are dynamic based on playoff rotation.  
         /// </summary>
-        public static Dictionary<long, int> NewBowlIdToOldBowlIdMap = new Dictionary<long, int>
+        public static Dictionary<long, Func<int, int>> NewBowlIdToOldBowlIdMap = new Dictionary<long, Func<int, int>>
         {
-            { 0, 0 }, // 68 ventures bowl
-            { 1, 14 }, // alamo bowl
-            { 2, 987045 },// arizona bowl
-            { 3, 2 }, // Armed Forces Bowl
-            { 4, 21 }, // Birmingham Bowl
-            { 5, 9000 }, // Boca Raton Bowl
-            { 6, 20 }, // Citrus Bowl
-            { 7, 987050 }, // CFP First Round 5v12
-            { 8, 987049 }, // CFP First Round 6v11
-            { 9, 987048 }, // CFP First Round 7v10
-            { 10, 987047 }, // CFP First Round 8v9
-            { 11, 39 }, // National Championship
-            { 18, 987043 }, // Cure Bowl
-            { 19, 31 }, // Duke's Mayo Bowl
-            { 20, 999999 }, // none
-            { 21, 6 }, // Famous Idaho Potato Bowl
-            { 22, 987100 }, // Fenway Bowl
-            { 23, 32 }, // First Responder Bowl
-            { 24, 987101 }, // Frisco Bowl
-            { 25, 23 }, // Gasparilla Bowl
-            { 26, 19 }, // Gator Bowl
-            { 27, 999998 }, // na
-            { 28, 30 }, // Hawaii Bowl
-            { 29, 13 }, // Holiday Bowl
-            { 30, 16 }, // Independence Bowl
-            { 31, 1 }, // Las Vegas Bowl
-            { 32, 10 }, // Liberty Bowl
-            { 33, 24 }, // Military Bowl
-            { 34, 9 }, // Music City Bowl
-            { 35, 987044 }, // Myrtle Beach Bowl
-            { 36, 22 }, // New Mexico Bowl
-            { 37, 29 }, // New Orleans Bowl
-            { 38, 8 }, // Pop-Tarts Bowl
-            { 39, 7 }, // Rate Bowl
-            { 40, 18 }, // Reliaquest Bowl
-            { 41, 987051 }, // Salute to Veterans Bowl
-            { 42, 11 }, // Sun Bowl
-            { 43, 5 }, // Texas Bowl
-            { 44, 15 }, // Poinsettia Bowl
-            { 0x806385CF, 27 }, // sugar bowl
-            { 0x80654CDE, 25 }, // rose bowl
-            { 0x80638637, 12 }, // peach bowl
-            { 0x80638607, 28 }, // orange bowl
-            { 0x80639DE7, 26 }, // fiesta bowl
-            { 0x806385D0, 17 }, // cotton bowl
+            { 0, (x) => 0 }, // 68 ventures bowl
+            { 1, (x) => 14 }, // alamo bowl
+            { 2, (x) => 987045 },// arizona bowl
+            { 3, (x) => 2 }, // Armed Forces Bowl
+            { 4, (x) => 21 }, // Birmingham Bowl
+            { 5, (x) => 9000 }, // Boca Raton Bowl
+            { 6, (x) => 20 }, // Citrus Bowl
+            { 7, (x) => 987050 }, // CFP First Round 5v12
+            { 8, (x) => 987049 }, // CFP First Round 6v11
+            { 9, (x) => 987048 }, // CFP First Round 7v10
+            { 10, (x) => 987047 }, // CFP First Round 8v9
+            { 11, (x) => 39 }, // National Championship
+            { 18, (x) => 987043 }, // Cure Bowl
+            { 19, (x) => 31 }, // Duke's Mayo Bowl
+            { 20, (x) => 999999 }, // none
+            { 21, (x) => 6 }, // Famous Idaho Potato Bowl
+            { 22, (x) => 987100 }, // Fenway Bowl
+            { 23, (x) => 32 }, // First Responder Bowl
+            { 24, (x) => 987101 }, // Frisco Bowl
+            { 25, (x) => 23 }, // Gasparilla Bowl
+            { 26, (x) => 19 }, // Gator Bowl
+            { 27, (x) => 999998 }, // na
+            { 28, (x) => 30 }, // Hawaii Bowl
+            { 29, (x) => 13 }, // Holiday Bowl
+            { 30, (x) => 16 }, // Independence Bowl
+            { 31, (x) => 1 }, // Las Vegas Bowl
+            { 32, (x) => 10 }, // Liberty Bowl
+            { 33, (x) => 24 }, // Military Bowl
+            { 34, (x) => 9 }, // Music City Bowl
+            { 35, (x) => 987044 }, // Myrtle Beach Bowl
+            { 36, (x) => 22 }, // New Mexico Bowl
+            { 37, (x) => 29 }, // New Orleans Bowl
+            { 38, (x) => 8 }, // Pop-Tarts Bowl
+            { 39, (x) => 7 }, // Rate Bowl
+            { 40, (x) => 18 }, // Reliaquest Bowl
+            { 41, (x) => 987051 }, // Salute to Veterans Bowl
+            { 42, (x) => 11 }, // Sun Bowl
+            { 43, (x) => 5 }, // Texas Bowl
+            { 0x806385CF, (x) => 27 }, // sugar bowl
+            { 0x80654CDE, (x) => 25 }, // rose bowl
+            { 0x80638637, (x) => 12 }, // peach bowl
+            { 0x80638607, (x) => 28 }, // orange bowl
+            { 0x80639DE7, (x) => 26 }, // fiesta bowl
+            { 0x806385D0, (x) => 17 }, // cotton bowl
+            { 44, (x) =>
+            {
+                // the first two seasons was the xbox bowl, now it's always the poinsettia bowl
+                if( x == 2587 || x == 2588 )
+                {
+                    return 987052; // Xbox Bowl
+                }
+
+                return 15; // Poinsettia Bowl
+            } }, 
         };
     }
 }

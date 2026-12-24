@@ -51,8 +51,36 @@ namespace EA_DB_Editor
         public List<CoachAwardSeason> Seasons { get; set; }
 
         /// <summary>
+        /// A season's credits once signing day is over. The recruiting classes are only final then, but by then players
+        /// have left and coaches have moved, so everything else stays as it was recorded at the end of the season.
+        /// </summary>
+        public static List<CoachAwardCount> AtSigningDay(List<CoachAwardCount> endOfSeason, List<CoachAwardCount> signingDay)
+        {
+            var classes = signingDay.Where(c => c.Top25Classes > 0).ToDictionary(c => c.CoachId, c => c.Top25Classes);
+
+            return endOfSeason.Select(c => c.CoachId).Union(classes.Keys)
+                .Select(id =>
+                {
+                    var season = endOfSeason.FirstOrDefault(c => c.CoachId == id);
+                    classes.TryGetValue(id, out var top25);
+
+                    return new CoachAwardCount
+                    {
+                        CoachId = id,
+                        AllAmericans = season?.AllAmericans ?? 0,
+                        HeismanWinners = season?.HeismanWinners ?? 0,
+                        CoachOfYearAwards = season?.CoachOfYearAwards ?? 0,
+                        Top25Classes = top25,
+                    };
+                })
+                .Where(c => c.AllAmericans + c.HeismanWinners + c.CoachOfYearAwards + c.Top25Classes > 0)
+                .ToList();
+        }
+
+        /// <summary>
         /// Fills in the coaches' award counts. At the end of a season (not the preseason magazine) that season's credits are
         /// recorded first. NCAA 14 saves have their own counts, so this only applies to CFB 27.
+        /// The signing day save only updates the recruiting classes of a season already recorded (see AtSigningDay).
         /// </summary>
         public static void Apply(IDataEngine dataEngine, Dictionary<string, Coach> coaches, bool isPreseason)
         {
@@ -67,14 +95,24 @@ namespace EA_DB_Editor
             if (!isPreseason && dataEngine.IsSeasonOver())
             {
                 var year = cfb27.CurrentSeasonYear;
+                var credits = cfb27.ReadSeasonCoachAwards(isPreseason);
+                var recorded = history.Seasons.FirstOrDefault(s => s.Year == year);
+
+                if (recorded != null && cfb27.CurrentOffseasonStage == OffseasonStage.NationalSigningDay)
+                {
+                    credits = AtSigningDay(recorded.Coaches, credits);
+                }
+
                 history.Seasons.RemoveAll(s => s.Year == year);
-                history.Seasons.Add(new CoachAwardSeason { Year = year, Coaches = cfb27.ReadSeasonCoachAwards(isPreseason) });
+                history.Seasons.Add(new CoachAwardSeason { Year = year, Coaches = credits });
                 history.Seasons.Sort((a, b) => a.Year.CompareTo(b.Year));
                 history.ToJsonFile(CoachAwardsFile);
             }
 
+            // the file may hold later seasons when an old one is generated again; only count what had happened by then
+            var lastSeason = dataEngine.IsSeasonOver() && !isPreseason ? cfb27.CurrentSeasonYear : cfb27.CurrentSeasonYear - 1;
             var seeds = ContinuationData.Instance?.CoachAwards ?? new List<CoachAwardCount>();
-            var totals = seeds.Concat(history.Seasons.SelectMany(s => s.Coaches))
+            var totals = seeds.Concat(history.Seasons.Where(s => s.Year <= lastSeason).SelectMany(s => s.Coaches))
                 .GroupBy(c => c.CoachId)
                 .ToDictionary(g => g.Key, g => new CoachAwardCount
                 {

@@ -6,23 +6,46 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace EA_DB_Editor
 {
     /// <summary>
     /// A coach who retires and later returns is handed a brand new id by the game. The baked career files
     /// (<c>coachcareer.{id}.{base64url(UPPER NAME)}.txt</c>) are keyed by the id they were first written with,
-    /// so to keep one continuous career we look for a baked coach with the same name whose career record
-    /// hasn't gone backwards compared to the coach in the save, and reuse that id.
+    /// so to keep one continuous career we look for a baked coach with the same name and the same career record
+    /// going into the season being generated, and reuse that id. The baked files may hold later seasons (when an
+    /// old season is generated again), so the record is taken as it stood then.
     /// </summary>
     public static class CoachIdReconciler
     {
+        /// <summary>The most one season can add to a record: 12 games, a conference title game and four playoff rounds.</summary>
+        public const int MaxGamesInSeason = 17;
+
+        public class BakedSeason
+        {
+            public int Year { get; set; }
+            public string Job { get; set; }
+            /// <summary>The team's record that season.</summary>
+            public int Wins { get; set; }
+            public int Losses { get; set; }
+        }
+
         public class BakedCoach
         {
             public int Id { get; set; }
             public string Name { get; set; }
+            /// <summary>Career record after the last season on file.</summary>
             public int CareerWin { get; set; }
             public int CareerLoss { get; set; }
+            public List<BakedSeason> Seasons { get; set; }
+
+            /// <summary>The career record as it stood before <paramref name="season"/>; only head coach seasons count.</summary>
+            public (int Wins, int Losses) RecordEntering(int season)
+            {
+                var later = Seasons.Where(s => s.Year >= season && s.Job == "HC").ToList();
+                return (CareerWin - later.Sum(s => s.Wins), CareerLoss - later.Sum(s => s.Losses));
+            }
         }
 
         public class Remap
@@ -31,6 +54,9 @@ namespace EA_DB_Editor
             public int EngineId { get; set; }
             public int BakedId { get; set; }
         }
+
+        /// <summary>The "(11-3)" after the team name on a career table row.</summary>
+        private static readonly Regex TeamRecordPattern = new Regex(@"\((\d+)-(\d+)\)", RegexOptions.RightToLeft);
 
         public static string BakedDirectory
         {
@@ -44,25 +70,55 @@ namespace EA_DB_Editor
         }
 
         /// <summary>
-        /// True when a baked coach could be this coach: the name already matches, so the career record
-        /// must not have gone backwards (age isn't used, the game's ages don't advance evenly).
+        /// How many games the coach's record is past the baked coach's record going into the season: 0 in preseason,
+        /// that season's games later on. Null when this can't be the same coach.
         /// </summary>
-        public static bool IsSamePerson(Coach coach, BakedCoach baked)
+        public static int? GamesSince(Coach coach, BakedCoach baked, int season, int firstCreditedSeason)
         {
-            // a baked coach has been a head coach, so a match must have a record to compare
-            if (coach.CareerWin + coach.CareerLoss == 0)
-                return false;
+            // the id can't be reused if it didn't exist yet
+            var earlier = baked.Seasons.Where(s => s.Year < season).OrderByDescending(s => s.Year).ToList();
+            if (earlier.Count == 0 || coach.CareerWin + coach.CareerLoss == 0)
+                return null;
 
-            return coach.CareerWin >= baked.CareerWin && coach.CareerLoss >= baked.CareerLoss;
+            var entering = baked.RecordEntering(season);
+            var (wins, losses) = (entering.Wins, entering.Losses);
+            var best = Gap(coach, wins, losses);
+
+            // CFB 27 saves also credit coordinators with their team's results, for the seasons played in that game,
+            // so the record may include any number of the latest of those coordinator seasons
+            foreach (var coordinator in earlier.Where(s => s.Job != "HC" && s.Year >= firstCreditedSeason))
+            {
+                wins += coordinator.Wins;
+                losses += coordinator.Losses;
+
+                var gap = Gap(coach, wins, losses);
+                if (gap.HasValue && (!best.HasValue || gap < best))
+                    best = gap;
+            }
+
+            return best;
         }
 
-        /// <summary>The best candidate for this coach (closest record, then lowest id), or null.</summary>
-        public static BakedCoach FindMatch(Coach coach, IEnumerable<BakedCoach> candidates)
+        private static int? Gap(Coach coach, int wins, int losses)
+        {
+            var moreWins = coach.CareerWin - wins;
+            var moreLosses = coach.CareerLoss - losses;
+            var games = moreWins + moreLosses;
+
+            // without a record there is nothing to compare
+            return wins + losses > 0 && moreWins >= 0 && moreLosses >= 0 && games <= MaxGamesInSeason ? games : default(int?);
+        }
+
+        /// <summary>The closest candidate for this coach (then his current id, then the lowest), or null.</summary>
+        public static BakedCoach FindMatch(Coach coach, int season, int firstCreditedSeason, IEnumerable<BakedCoach> candidates)
         {
             return candidates
-                .Where(c => IsSamePerson(coach, c))
-                .OrderBy(c => (coach.CareerWin - c.CareerWin) + (coach.CareerLoss - c.CareerLoss))
-                .ThenBy(c => c.Id)
+                .Select(c => new { Coach = c, Games = GamesSince(coach, c, season, firstCreditedSeason) })
+                .Where(c => c.Games.HasValue)
+                .OrderBy(c => c.Games.Value)
+                .ThenByDescending(c => c.Coach.Id == coach.Id)
+                .ThenBy(c => c.Coach.Id)
+                .Select(c => c.Coach)
                 .FirstOrDefault();
         }
 
@@ -113,8 +169,24 @@ namespace EA_DB_Editor
             if (bio == null)
                 return null;
 
+            var seasons = new List<BakedSeason>();
+            foreach (var row in set["CoachCareer"]?["Rows"] as JArray ?? new JArray())
+            {
+                var cells = row["Cells"] as JArray;
+                var record = cells != null && cells.Count > 3 ? TeamRecordPattern.Match((string)cells[3] ?? string.Empty) : Match.Empty;
+
+                seasons.Add(new BakedSeason
+                {
+                    Year = (int?)row["Year"] ?? 0,
+                    Job = cells != null && cells.Count > 2 ? (string)cells[2] : null,
+                    Wins = record.Success ? int.Parse(record.Groups[1].Value) : 0,
+                    Losses = record.Success ? int.Parse(record.Groups[2].Value) : 0,
+                });
+            }
+
             return new BakedCoach
             {
+                Seasons = seasons,
                 Id = id,
                 Name = name,
                 CareerWin = (int?)bio["CareerWin"] ?? 0,
@@ -124,8 +196,10 @@ namespace EA_DB_Editor
 
         /// <summary>
         /// Gives returning coaches their original id. Returns the coaches re-keyed by the new ids.
+        /// <paramref name="season"/> is the year being generated, as on the career tables, and
+        /// <paramref name="firstCreditedSeason"/> the first one played in the game the save is from.
         /// </summary>
-        public static Dictionary<string, Coach> Reconcile(Dictionary<string, Coach> coaches, string bakedDirectory, List<Remap> remaps = null)
+        public static Dictionary<string, Coach> Reconcile(Dictionary<string, Coach> coaches, string bakedDirectory, int season, int firstCreditedSeason, List<Remap> remaps = null)
         {
             if (coaches == null || !Directory.Exists(bakedDirectory))
                 return coaches;
@@ -142,7 +216,7 @@ namespace EA_DB_Editor
                     cache[coach.Name] = candidates;
                 }
 
-                var match = FindMatch(coach, candidates);
+                var match = FindMatch(coach, season, firstCreditedSeason, candidates);
                 if (match == null || match.Id == coach.Id)
                     continue;
 

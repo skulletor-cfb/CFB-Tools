@@ -459,6 +459,15 @@ namespace EA_DB_Editor
 
         public static Dictionary<string, BowlChampion> BowlChampions;
 
+        /// <summary>
+        /// Everything in the table. BowlChampions, which the pages use, leaves out seasons that hadn't happened yet
+        /// for the save being read (an old season generated again).
+        /// </summary>
+        private static Dictionary<string, BowlChampion> tableChampions;
+
+        /// <summary>Only a save whose season is over has results worth keeping, so preseason runs never write the table.</summary>
+        private static bool canWriteTable;
+
         public static string BowlChampionsTable => Path.Combine(@".\archive\..\BowlChampionsTable");
 
         public static void Create(IDataEngine dataEngine)
@@ -469,32 +478,55 @@ namespace EA_DB_Editor
             ContinuationData.Create(dataEngine);
 
 
+            // a continuation that was asked for but didn't load would put this save's results on the wrong seasons
+            if (ContinuationData.UsingContinuationData && ContinuationData.Instance == null)
+                throw new InvalidOperationException("Continuation data didn't load; not reading or writing bowl champions.");
+
+            canWriteTable = false;
+            var seasonOver = dataEngine.IsSeasonOver();
+
+            // only published once the read succeeds, so a failed read can't be written back to the table
+            Dictionary<string, BowlChampion> champions;
+
             if (File.Exists(BowlChampionsTable))
             {
-                BowlChampions = BowlChampionsTable.FromJsonFile<Dictionary<string, BowlChampion>>();
+                champions = BowlChampionsTable.FromJsonFile<Dictionary<string, BowlChampion>>();
             }
             else
             {
-                BowlChampions = new Dictionary<string, BowlChampion>();
+                champions = new Dictionary<string, BowlChampion>();
 
                 if (ContinuationData.UsingContinuationData && ContinuationData.Instance != null)
                 {
-                    ContinuationData.Instance.BowlChamps.ForEach(bc => BowlChampions.Add(bc.GetKey(), bc));
+                    ContinuationData.Instance.BowlChamps.ForEach(bc => champions.Add(bc.GetKey(), bc));
 
-                    // first year of a dynasty
-                    if (CurrentYear == 0)
+                    // first year of a dynasty; a CFB27 save knows which seasons it has played, so it's always read
+                    if (CurrentYear == 0 && !seasonOver && !(dataEngine is CFB27DataEngine))
                     {
                         CurrentYear = ContinuationData.Instance.Year;
+                        BowlChampions = tableChampions = champions;
                         return;
                     }
                 }
             }
 
-            dataEngine.ReadBowlChampions(BowlChampions);
+            dataEngine.ReadBowlChampions(champions);
+            BowlChampions = tableChampions = champions;
+            canWriteTable = seasonOver;
+
+            if (dataEngine is CFB27DataEngine cfb27)
+            {
+                // the save says which season it is; the table may already hold later ones
+                CurrentYear = ContinuationData.ContinuationYear + cfb27.SeasonIndex;
+                var lastPlayed = seasonOver ? CurrentYear : CurrentYear - 1;
+                BowlChampions = champions.Where(kvp => kvp.Value.Year <= lastPlayed).ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+                return;
+            }
+
             CurrentYear = BowlChampions.Values.Select(bc => bc.Year).Max();
 
             // if we haven't played the bowls, we need to increment the current year by 1, aka the assumption that CurrentYear is correct is only true at the end of the season
-            if (dataEngine.IsSeasonOver() == false)
+            if (!seasonOver)
             {
                 CurrentYear = CurrentYear + 1;
             }
@@ -546,7 +578,10 @@ namespace EA_DB_Editor
 
         public static void ToBCFile(string file)
         {
-            BowlChampions.ToJsonFile(BowlChampionsTable);
+            if (canWriteTable)
+            {
+                tableChampions.ToJsonFile(BowlChampionsTable);
+            }
 
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Year,BowlId,TeamId");

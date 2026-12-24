@@ -13,15 +13,22 @@ namespace CFB27Tester
     {
         private string directory;
 
+        private const int FirstSeason = 2587;
+
         [TestInitialize]
         public void Setup()
         {
             directory = Path.Combine(Path.GetTempPath(), "coachidreconciler-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
-            // Justin Sellers retired after 2587 at age 62 with a 187-82 record
-            WriteBaked(774, "Justin Sellers", age: 62, win: 187, loss: 82, years: new[] { 2587, 2586, 2585 });
-            // a different coach whose name starts the same and shares the new id
-            WriteBaked(537, "Justin Smith", age: 78, win: 83, loss: 74, years: new[] { 2587, 2586 });
+            // Justin Sellers retired after 2587 with a 187-82 record, returned and went 9-4 in 2589
+            WriteBaked(774, "Justin Sellers", win: 196, loss: 86, seasons: new[] { "2589 HC 9 4", "2587 HC 14 2", "2586 HC 11 3" });
+            // two different coaches with the same name
+            WriteBaked(778, "Eric Jones", win: 106, loss: 84, seasons: new[] { "2589 HC 7 6", "2588 HC 8 5", "2587 OC 10 3" });
+            WriteBaked(959, "Eric Jones", win: 32, loss: 42, seasons: new[] { "2586 HC 4 8" });
+            // a coordinator of the same name from before the first CFB 27 season
+            WriteBaked(580, "Eric Jones", win: 0, loss: 0, seasons: new[] { "2582 DC 7 6", "2581 DC 10 4", "2580 DC 11 3" });
+            // only ever a coordinator, so no head coach record
+            WriteBaked(1112, "Brandon Hamby", win: 0, loss: 0, seasons: new[] { "2588 OC 4 8", "2587 OC 2 10", "2586 OC 5 8" });
         }
 
         [TestCleanup]
@@ -39,71 +46,89 @@ namespace CFB27Tester
         [TestMethod]
         public void ReturningCoachGetsOriginalId()
         {
-            var coaches = Coaches(NewCoach(537, "Justin Sellers", age: 64, win: 187, loss: 82));
+            var coaches = Coaches(NewCoach(537, "Justin Sellers", 187, 82));
             var remaps = new List<CoachIdReconciler.Remap>();
 
-            var result = CoachIdReconciler.Reconcile(coaches, directory, remaps);
+            var result = CoachIdReconciler.Reconcile(coaches, directory, 2589, FirstSeason, remaps);
 
-            Assert.AreEqual(1, result.Count);
             Assert.AreEqual(774, result.Values.Single().Id);
-            Assert.AreEqual(1, remaps.Count);
-            Assert.AreEqual(537, remaps[0].EngineId);
-            Assert.AreEqual(774, remaps[0].BakedId);
+            Assert.AreEqual(537, remaps.Single().EngineId);
+            Assert.AreEqual(774, remaps.Single().BakedId);
         }
 
         [TestMethod]
-        public void RecordMayHaveGrownSinceRetirement()
+        public void EndOfSeasonRecordMayIncludeThatSeason()
         {
-            var coaches = Coaches(NewCoach(537, "Justin Sellers", age: 64, win: 200, loss: 85));
-            Assert.AreEqual(774, CoachIdReconciler.Reconcile(coaches, directory).Values.Single().Id);
+            // the same result whether or not the 2589 season has been baked
+            Assert.AreEqual(774, Reconciled(NewCoach(537, "Justin Sellers", 196, 86), 2589));
+            Assert.AreEqual(774, Reconciled(NewCoach(537, "Justin Sellers", 205, 90), 2590));
         }
 
         [TestMethod]
-        public void SameNameButSmallerCareerKeepsHisId()
+        public void RegeneratingAnOldSeasonUsesTheRecordItHadThen()
         {
-            var coaches = Coaches(NewCoach(537, "Justin Sellers", age: 35, win: 12, loss: 10));
-            Assert.AreEqual(537, CoachIdReconciler.Reconcile(coaches, directory).Values.Single().Id);
+            // 99-78 entering 2589, even though the file now says 106-84; the other Eric Jones (32-42) is someone else
+            Assert.AreEqual(778, Reconciled(NewCoach(227, "Eric Jones", 99, 78), 2589));
+            Assert.AreEqual(959, Reconciled(NewCoach(227, "Eric Jones", 32, 42), 2589));
+        }
+
+        [TestMethod]
+        public void CoordinatorIsMatchedOnTheSeasonsTheSaveCreditsHim()
+        {
+            // 2587 and 2588 only
+            Assert.AreEqual(1112, Reconciled(NewCoach(448, "Brandon Hamby", 6, 18), 2589));
+            Assert.AreEqual(448, Reconciled(NewCoach(448, "Brandon Hamby", 90, 60), 2589));
+        }
+
+        [TestMethod]
+        public void OldCoordinatorSeasonsAreNotCredited()
+        {
+            // 28-13 adds up from the old coordinator's last three seasons, but the save never credited those
+            Assert.AreEqual(227, Reconciled(NewCoach(227, "Eric Jones", 28, 13), 2589));
+        }
+
+        [TestMethod]
+        public void ACareerFarPastTheBakedOneIsADifferentCoach()
+        {
+            Assert.AreEqual(537, Reconciled(NewCoach(537, "Justin Sellers", 260, 120), 2590));
         }
 
         [TestMethod]
         public void SmallerRecordIsADifferentCoach()
         {
-            var coaches = Coaches(NewCoach(537, "Justin Sellers", age: 64, win: 100, loss: 40));
-            Assert.AreEqual(537, CoachIdReconciler.Reconcile(coaches, directory).Values.Single().Id);
+            Assert.AreEqual(537, Reconciled(NewCoach(537, "Justin Sellers", 12, 10), 2589));
+        }
+
+        [TestMethod]
+        public void AnIdThatDidNotExistYetIsNotUsed()
+        {
+            Assert.AreEqual(537, Reconciled(NewCoach(537, "Justin Sellers", 187, 82), 2586));
         }
 
         [TestMethod]
         public void AssistantWithoutARecordIsNeverMatched()
         {
-            var coaches = Coaches(NewCoach(537, "Justin Sellers", age: 64, win: 0, loss: 0));
-            Assert.AreEqual(537, CoachIdReconciler.Reconcile(coaches, directory).Values.Single().Id);
-        }
-
-        [TestMethod]
-        public void CoachAlreadyUsingTheOriginalIdIsUntouched()
-        {
-            var coaches = Coaches(NewCoach(774, "Justin Sellers", age: 62, win: 187, loss: 82));
-            var remaps = new List<CoachIdReconciler.Remap>();
-            Assert.AreEqual(774, CoachIdReconciler.Reconcile(coaches, directory, remaps).Values.Single().Id);
-            Assert.AreEqual(0, remaps.Count);
+            Assert.AreEqual(537, Reconciled(NewCoach(537, "Justin Sellers", 0, 0), 2589));
         }
 
         [TestMethod]
         public void OriginalIdAlreadyInUseIsNotDuplicated()
         {
-            var coaches = Coaches(
-                NewCoach(774, "Justin Sellers", age: 64, win: 190, loss: 82),
-                NewCoach(537, "Justin Sellers", age: 64, win: 187, loss: 82));
-            var result = CoachIdReconciler.Reconcile(coaches, directory);
-            Assert.AreEqual(2, result.Count);
+            var coaches = Coaches(NewCoach(774, "Justin Sellers", 190, 82), NewCoach(537, "Justin Sellers", 187, 82));
+            var result = CoachIdReconciler.Reconcile(coaches, directory, 2589, FirstSeason);
             CollectionAssert.AreEquivalent(new[] { 537, 774 }, result.Values.Select(c => c.Id).ToArray());
         }
 
         [TestMethod]
         public void MissingBakedDirectoryIsIgnored()
         {
-            var coaches = Coaches(NewCoach(537, "Justin Sellers", age: 64, win: 187, loss: 82));
-            Assert.AreEqual(537, CoachIdReconciler.Reconcile(coaches, Path.Combine(directory, "nope")).Values.Single().Id);
+            var coaches = Coaches(NewCoach(537, "Justin Sellers", 187, 82));
+            Assert.AreEqual(537, CoachIdReconciler.Reconcile(coaches, Path.Combine(directory, "nope"), 2589, FirstSeason).Values.Single().Id);
+        }
+
+        private int Reconciled(Coach coach, int season)
+        {
+            return CoachIdReconciler.Reconcile(Coaches(coach), directory, season, FirstSeason).Values.Single().Id;
         }
 
         private static Dictionary<string, Coach> Coaches(params Coach[] coaches)
@@ -111,15 +136,18 @@ namespace CFB27Tester
             return coaches.ToDictionary(c => c.Key);
         }
 
-        private static Coach NewCoach(int id, string name, int age, int win, int loss)
+        private static Coach NewCoach(int id, string name, int win, int loss)
         {
-            return new Coach { Id = id, Name = name, Age = age, CareerWin = win, CareerLoss = loss };
+            return new Coach { Id = id, Name = name, CareerWin = win, CareerLoss = loss };
         }
 
-        private void WriteBaked(int id, string name, int age, int win, int loss, int[] years)
+        // seasons are "year job wins losses"
+        private void WriteBaked(int id, string name, int win, int loss, string[] seasons)
         {
-            var json = "{\"CoachBio\":{\"Age\":" + age + ",\"CareerWin\":" + win + ",\"CareerLoss\":" + loss + ",\"Id\":" + id + ",\"Name\":\"" + name + "\"}," +
-                "\"CoachCareer\":{\"Rows\":[" + string.Join(",", years.Select(y => "{\"Cells\":[],\"Year\":" + y + "}")) + "]}}";
+            var rows = seasons.Select(s => s.Split(' ')).Select(p =>
+                "{\"Cells\":[\"" + p[0] + "\",\"50\",\"" + p[1] + "\",\"<a href=team.html?id=1>#2 Miami (OH) (" + p[2] + "-" + p[3] + ")</a>\"],\"Year\":" + p[0] + "}");
+            var json = "{\"CoachBio\":{\"CareerWin\":" + win + ",\"CareerLoss\":" + loss + ",\"Id\":" + id + ",\"Name\":\"" + name + "\"}," +
+                "\"CoachCareer\":{\"Rows\":[" + string.Join(",", rows) + "]}}";
 
             byte[] zipped;
             using (var ms = new MemoryStream())

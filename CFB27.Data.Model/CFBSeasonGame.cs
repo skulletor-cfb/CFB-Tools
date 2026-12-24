@@ -91,7 +91,7 @@ namespace CFB27.Data.Model
 
         /// <summary>The NCAA 14 bowl id; a CFP quarterfinal or semifinal goes by the stadium it's played in.</summary>
         [JsonIgnore]
-        public int BowlId => CFBBowl.LookupBowlId(this.BowlRow, this.StadiumId);
+        public int BowlId => CFBBowl.LookupBowlId(CFBBowl.CalendarYear(), this.BowlRow, this.StadiumId);
 
         /// <summary>
         /// One of the 11 CFP games. SeasonGame has no playoff flag (BowlSeason1/2 weeks mix bowls and playoff games), so
