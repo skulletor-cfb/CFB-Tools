@@ -168,9 +168,13 @@ namespace ScheduleMaker
                 RefreshGrid();
 
                 var problems = schedule.Validate();
+                // the conference games should now be exactly the plans'
+                var check = CheckConferences(year, out var checkPath);
                 MessageBox.Show(this, $"{year} season\n\n" + string.Join("\n", report) +
-                    (problems.Count > 0 ? "\n\nValidate:\n" + string.Join("\n", problems.Take(20)) : string.Empty),
-                    "Initialize season", MessageBoxButtons.OK, problems.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+                    (problems.Count > 0 ? "\n\nValidate:\n" + string.Join("\n", problems.Take(20)) : string.Empty) +
+                    "\n\n" + DescribeConferenceCheck(check, checkPath),
+                    "Initialize season", MessageBoxButtons.OK,
+                    problems.Count > 0 || check.Mismatches.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
@@ -180,6 +184,55 @@ namespace ScheduleMaker
             {
                 Cursor = Cursors.Default;
             }
+        }
+
+        /// <summary>Ctrl+L. Checks the conference games against the season's conference plans (see <see cref="ConferenceAudit"/>); changes nothing.</summary>
+        private void CheckConferenceSchedules()
+        {
+            LoadSchedule();
+            if (dynasty == null || schedule == null || savePath == null)
+            {
+                status.Text = "Ctrl+O to open a save first.";
+                return;
+            }
+
+            try
+            {
+                int year = SeasonInitializer.YearFromFileName(savePath);
+                grid.EndEdit();
+                var check = CheckConferences(year, out var checkPath);
+                MessageBox.Show(this, $"{year} season\n\n" + DescribeConferenceCheck(check, checkPath), "Check conference schedules",
+                    MessageBoxButtons.OK, check.Mismatches.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Check conference schedules", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        /// <summary>Runs the conference check and writes all of it to conference-check.txt (where Ctrl+V writes the TV schedule).</summary>
+        private ConferenceAudit.Result CheckConferences(int year, out string reportPath)
+        {
+            var check = ConferenceAudit.Check(schedule!, year);
+            reportPath = Path.Combine(Environment.CurrentDirectory, "conference-check.txt");
+            File.WriteAllText(reportPath, ConferenceAudit.Format(check, year));
+            return check;
+        }
+
+        /// <summary>The check for a message box: the conferences that don't match and the first mismatches; the file has them all.</summary>
+        private static string DescribeConferenceCheck(ConferenceAudit.Result check, string reportPath)
+        {
+            if (check.Mismatches.Count == 0)
+            {
+                return "Conference check: every conference matches its plan.";
+            }
+
+            const int shown = 15;
+            return $"Conference check: {check.Mismatches.Count} mismatches\n" +
+                string.Join("\n", check.Summary.Where(line => !line.Contains(": matches"))) + "\n\n" +
+                string.Join("\n", check.Mismatches.Take(shown)) +
+                (check.Mismatches.Count > shown ? $"\n... {check.Mismatches.Count - shown} more" : string.Empty) +
+                $"\n\nAll of them: {reportPath}";
         }
 
         /// <summary>
@@ -605,6 +658,7 @@ namespace ScheduleMaker
             games.DropDownItems.Add(new ToolStripMenuItem("Re&fresh grid (week, home team)", null, (s, e) => SortGrid(byDay: false), Keys.Control | Keys.H));
             games.DropDownItems.Add(new ToolStripMenuItem("Sort by week, &day", null, (s, e) => SortGrid(byDay: true), Keys.Control | Keys.D));
             games.DropDownItems.Add(new ToolStripMenuItem("&Validate", null, (s, e) => ShowValidation()));
+            games.DropDownItems.Add(new ToolStripMenuItem("Check &conference schedules", null, (s, e) => CheckConferenceSchedules(), Keys.Control | Keys.L));
 
             var functions = new ToolStripMenuItem("F&unctions");
             functions.DropDownItems.Add(new ToolStripMenuItem("Read &Rankings", null, (s, e) => ReadRankings(), Keys.Control | Keys.B));

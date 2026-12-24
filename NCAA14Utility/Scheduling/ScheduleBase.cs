@@ -234,8 +234,6 @@ namespace NCAA14Utility.Scheduling
 
         public const int Wyoming = 142; // Wyoming
 
-        public const int SacState = 912; // Sac State
-
 
 
         // Pac-12 (12)

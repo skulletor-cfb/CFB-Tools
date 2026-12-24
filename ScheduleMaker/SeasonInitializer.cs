@@ -111,9 +111,7 @@ namespace ScheduleMaker
             report.AddRange(SetRequiredGames(schedule, RequiredGames.For(year), rivalries, evenYear));
 
             var plans = new List<ScheduleBase>();
-            foreach (var type in typeof(ScheduleBase).Assembly.GetTypes()
-                .Where(t => t.IsSubclassOf(typeof(ScheduleBase)) && !t.IsAbstract)
-                .OrderBy(t => t.Name))
+            foreach (var type in ConferencePlanTypes())
             {
                 var plan = (ScheduleBase)Activator.CreateInstance(type, year)!;
                 try
@@ -553,6 +551,16 @@ namespace ScheduleMaker
             return $"FBS teams host FCS teams and P5 teams host non-P5 teams: {flipped} games flipped.";
         }
 
+        /// <summary>The conference plans (NCAA14Utility's ScheduleBase subclasses), by name.</summary>
+        internal static IEnumerable<Type> ConferencePlanTypes() =>
+            typeof(ScheduleBase).Assembly.GetTypes()
+                .Where(t => t.IsSubclassOf(typeof(ScheduleBase)) && !t.IsAbstract)
+                .OrderBy(t => t.Name);
+
+        /// <summary>Who hosts a plan's pairing: even years, a team hosts the teams in its list; odd years, they host it.</summary>
+        internal static int PlanHomeTeam(ScheduleBase plan, int a, int b) =>
+            (plan.ScenarioForSeason.TryGetValue(a, out var list) && list.Contains(b)) == plan.IsEvenYear ? a : b;
+
         /// <summary>
         /// The conference's games become its plan: pairings in the plan keep their game and get the plan's host, the rest
         /// are reused for the plan's missing pairings. Weeks are arranged later.
@@ -560,10 +568,7 @@ namespace ScheduleMaker
         private static IEnumerable<string> SetPlan(PreseasonSchedule schedule, ScheduleBase plan, string name)
         {
             var opponents = plan.ConferenceSchedule;
-            var hosts = plan.ScenarioForSeason;
-
-            // even years: a team hosts the teams in its list; odd years: they host it
-            int HomeTeam(int a, int b) => (hosts.TryGetValue(a, out var list) && list.Contains(b)) == plan.IsEvenYear ? a : b;
+            int HomeTeam(int a, int b) => PlanHomeTeam(plan, a, b);
 
             var needed = new HashSet<(int, int)>(opponents.SelectMany(kvp => kvp.Value.Select(opp => Pair(kvp.Key, opp))));
             var kept = new List<ScheduledGame>();

@@ -6,7 +6,7 @@ namespace NCAA14Utility.Scheduling
 {
     public class MACSchedule : ScheduleBase
     {
-        public MACSchedule(int year) : base(year, 12, ScheduleHelpers.MAC, nameof(ScheduleHelpers.MAC))
+        public MACSchedule(int year) : base(year, 13, ScheduleHelpers.MAC, nameof(ScheduleHelpers.MAC))
         {
         }
 
@@ -27,18 +27,18 @@ namespace NCAA14Utility.Scheduling
         {
             return new List<KeyValuePair<int, int[]>>
             {
-    Akron.Create(Miami, Buffalo, UMass, WMU),
+    Akron.Create(MiamiOH, Buffalo, UMass, WMU),
     KentSt.Create(Akron, BallSt, UMass, EMU),
     BGSU.Create(KentSt, BallSt, Ohio, WMU),
     Toledo.Create(KentSt, BGSU, Buffalo, CMU),
-    NIU.Create(KentSt, Toledo, Miami, WMU),
+    NIU.Create(KentSt, Toledo, MiamiOH, WMU),
     BallSt.Create(Akron, NIU, UMass, EMU),
-    Miami.Create(BGSU, Toledo, BallSt, EMU),
-    Ohio.Create(Akron, NIU, Miami, CMU),
+    MiamiOH.Create(BGSU, Toledo, BallSt, EMU),
+    Ohio.Create(Akron, NIU, MiamiOH, CMU),
     Buffalo.Create(BGSU, BallSt, Ohio, CMU),
     UMass.Create(Toledo, NIU, Ohio, Buffalo),
     EMU.Create(Akron, BGSU, NIU, CMU),
-    CMU.Create(KentSt, Miami, UMass, WMU),
+    CMU.Create(KentSt, MiamiOH, UMass, WMU),
     WMU.Create(Toledo, Ohio, Buffalo, EMU),
             }.Create();
         }
@@ -48,15 +48,15 @@ namespace NCAA14Utility.Scheduling
             return new List<KeyValuePair<int, int[]>>
             {
     Akron.Create(Toledo, NIU, UMass, CMU),
-    KentSt.Create(Akron, NIU, Miami, WMU),
+    KentSt.Create(Akron, NIU, MiamiOH, WMU),
     BGSU.Create(Akron, KentSt, Buffalo, UMass),
     Toledo.Create(BGSU, BallSt, Ohio, EMU),
     NIU.Create(BGSU, Toledo, Buffalo, CMU),
     BallSt.Create(BGSU, NIU, Ohio, CMU),
-    Miami.Create(Akron, Toledo, BallSt, WMU),
-    Ohio.Create(KentSt, Miami, UMass, EMU),
-    Buffalo.Create(KentSt, Miami, Ohio, EMU),
-    UMass.Create(BallSt, Miami, Buffalo, WMU),
+    MiamiOH.Create(Akron, Toledo, BallSt, WMU),
+    Ohio.Create(KentSt, MiamiOH, UMass, EMU),
+    Buffalo.Create(KentSt, MiamiOH, Ohio, EMU),
+    UMass.Create(BallSt, MiamiOH, Buffalo, WMU),
     EMU.Create(KentSt, NIU, UMass, CMU),
     CMU.Create(BGSU, Toledo, Buffalo, WMU),
     WMU.Create(Akron, BallSt, Ohio, EMU),
@@ -68,16 +68,16 @@ namespace NCAA14Utility.Scheduling
             {
     Akron.Create(BallSt, Ohio, UMass, EMU),
     KentSt.Create(Akron, Toledo, Buffalo, CMU),
-    BGSU.Create(KentSt, NIU, Miami, EMU),
+    BGSU.Create(KentSt, NIU, MiamiOH, EMU),
     Toledo.Create(Akron, BGSU, UMass, WMU),
     NIU.Create(Toledo, Ohio, UMass, CMU),
     BallSt.Create(Toledo, NIU, Buffalo, WMU),
-    Miami.Create(KentSt, NIU, BallSt, WMU),
-    Ohio.Create(BGSU, BallSt, Miami, CMU),
-    Buffalo.Create(Akron, NIU, Miami, Ohio),
+    MiamiOH.Create(KentSt, NIU, BallSt, WMU),
+    Ohio.Create(BGSU, BallSt, MiamiOH, CMU),
+    Buffalo.Create(Akron, NIU, MiamiOH, Ohio),
     UMass.Create(KentSt, BGSU, Buffalo, EMU),
     EMU.Create(Toledo, BallSt, Ohio, CMU),
-    CMU.Create(Akron, Miami, UMass, WMU),
+    CMU.Create(Akron, MiamiOH, UMass, WMU),
     WMU.Create(KentSt, BGSU, Buffalo, EMU),
             }.Create();
         }
@@ -89,14 +89,14 @@ namespace NCAA14Utility.Scheduling
     Akron.Create(BGSU, Buffalo, UMass, WMU),
     KentSt.Create(Akron, Ohio, UMass, EMU),
     BGSU.Create(KentSt, BallSt, Ohio, CMU),
-    Toledo.Create(KentSt, BGSU, Miami, Buffalo),
-    NIU.Create(Akron, Toledo, Miami, EMU),
+    Toledo.Create(KentSt, BGSU, MiamiOH, Buffalo),
+    NIU.Create(Akron, Toledo, MiamiOH, EMU),
     BallSt.Create(Akron, KentSt, NIU, EMU),
-    Miami.Create(Akron, BallSt, UMass, CMU),
-    Ohio.Create(Toledo, NIU, Miami, WMU),
+    MiamiOH.Create(Akron, BallSt, UMass, CMU),
+    Ohio.Create(Toledo, NIU, MiamiOH, WMU),
     Buffalo.Create(BGSU, BallSt, Ohio, WMU),
     UMass.Create(Toledo, NIU, Buffalo, CMU),
-    EMU.Create(BGSU, Miami, Buffalo, CMU),
+    EMU.Create(BGSU, MiamiOH, Buffalo, CMU),
     CMU.Create(KentSt, BallSt, Ohio, WMU),
     WMU.Create(Toledo, NIU, UMass, EMU),
             }.Create();
@@ -107,18 +107,18 @@ namespace NCAA14Utility.Scheduling
             return new List<KeyValuePair<int, int[]>>
             {
     Akron.Create(Toledo, NIU, UMass, CMU),
-    KentSt.Create(Akron, NIU, BallSt, Miami),
+    KentSt.Create(Akron, NIU, BallSt, MiamiOH),
     BGSU.Create(Akron, KentSt, UMass, WMU),
     Toledo.Create(BGSU, BallSt, Ohio, CMU),
     NIU.Create(BGSU, Toledo, Buffalo, WMU),
     BallSt.Create(NIU, Ohio, UMass, CMU),
-    Miami.Create(BGSU, BallSt, Buffalo, EMU),
-    Ohio.Create(Akron, KentSt, Miami, EMU),
+    MiamiOH.Create(BGSU, BallSt, Buffalo, EMU),
+    Ohio.Create(Akron, KentSt, MiamiOH, EMU),
     Buffalo.Create(KentSt, Toledo, Ohio, EMU),
-    UMass.Create(Miami, Ohio, Buffalo, WMU),
+    UMass.Create(MiamiOH, Ohio, Buffalo, WMU),
     EMU.Create(Akron, Toledo, UMass, CMU),
     CMU.Create(BGSU, NIU, Buffalo, WMU),
-    WMU.Create(KentSt, BallSt, Miami, EMU),
+    WMU.Create(KentSt, BallSt, MiamiOH, EMU),
             }.Create();
         }
     }

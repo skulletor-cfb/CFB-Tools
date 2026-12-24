@@ -29,18 +29,18 @@ namespace NCAA14Utility.Scheduling
             Wyoming.Create(AF, Hawaii, UNLV, UtahSt, SDSU),
             CSU.Create(Wyoming, UNM, NMSU, NDSU),
             AF.Create(CSU, FresnoSt, UTEP, NDSU),
-            Hawaii.Create(AF, UNLV, UtahSt, SacState, UTEP),
-            BoiseSt.Create(CSU, Hawaii, FresnoSt, SDSU, SacState),
+            Hawaii.Create(AF, UNLV, UtahSt, SacSt, UTEP),
+            BoiseSt.Create(CSU, Hawaii, FresnoSt, SDSU, SacSt),
             Nevada.Create(CSU, BoiseSt, UTEP, NDSU),
-            UNLV.Create(AF, BoiseSt, Nevada, UNM, SacState),
+            UNLV.Create(AF, BoiseSt, Nevada, UNM, SacSt),
             UNM.Create(Wyoming, AF, NMSU, NDSU),
             UtahSt.Create(BoiseSt, Nevada, SJSU, NMSU),
             FresnoSt.Create(Nevada, UNM, UtahSt, SDSU, NDSU),
             SJSU.Create(Wyoming, Hawaii, UNLV, FresnoSt, NMSU),
-            SDSU.Create(CSU, Nevada, UNM, SJSU, SacState),
-            SacState.Create(CSU, AF, Nevada, SJSU),
+            SDSU.Create(CSU, Nevada, UNM, SJSU, SacSt),
+            SacSt.Create(CSU, AF, Nevada, SJSU),
             UTEP.Create(UNM, UtahSt, FresnoSt, SDSU),
-            NMSU.Create(Hawaii, BoiseSt, UNLV, SacState, UTEP),
+            NMSU.Create(Hawaii, BoiseSt, UNLV, SacSt, UTEP),
             NDSU.Create(Wyoming, UtahSt, SJSU, UTEP),
             }.Create();
         }
@@ -49,7 +49,7 @@ namespace NCAA14Utility.Scheduling
         {
             return new List<KeyValuePair<int, int[]>>
             {
-            Wyoming.Create(BoiseSt, UtahSt, FresnoSt, SacState, UTEP),
+            Wyoming.Create(BoiseSt, UtahSt, FresnoSt, SacSt, UTEP),
             CSU.Create(Wyoming, UNLV, SJSU, NDSU),
             AF.Create(CSU, Nevada, UtahSt, UTEP),
             Hawaii.Create(CSU, AF, UNLV, UNM, NDSU),
@@ -57,14 +57,14 @@ namespace NCAA14Utility.Scheduling
             Nevada.Create(Wyoming, Hawaii, BoiseSt, NMSU),
             UNLV.Create(Nevada, UNM, UtahSt, UTEP, NDSU),
             UNM.Create(Nevada, UtahSt, SJSU, NMSU),
-            UtahSt.Create(CSU, SDSU, SacState, NMSU),
+            UtahSt.Create(CSU, SDSU, SacSt, NMSU),
             FresnoSt.Create(CSU, Hawaii, UNLV, SDSU, NMSU),
             SJSU.Create(AF, BoiseSt, Nevada, FresnoSt, UTEP),
-            SDSU.Create(AF, Hawaii, UNLV, SJSU, SacState),
-            SacState.Create(Nevada, UNM, FresnoSt, SJSU),
-            UTEP.Create(CSU, BoiseSt, UNM, SacState),
+            SDSU.Create(AF, Hawaii, UNLV, SJSU, SacSt),
+            SacSt.Create(Nevada, UNM, FresnoSt, SJSU),
+            UTEP.Create(CSU, BoiseSt, UNM, SacSt),
             NMSU.Create(Wyoming, AF, SDSU, UTEP, NDSU),
-            NDSU.Create(Wyoming, UtahSt, SDSU, SacState),
+            NDSU.Create(Wyoming, UtahSt, SDSU, SacSt),
             }.Create();
         }
     }
