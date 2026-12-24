@@ -205,6 +205,11 @@ namespace ScheduleMaker
                 team.Notes.Add("Duplicate opponents.");
             }
 
+            if(conferenceGames.Count != conferenceGames.Select(g => Opponent(g, row)).Distinct().Count())
+            {
+                team.Notes.Add("Duplicate conference opponents.");
+            }       
+
             // small conferences may take two FCS games
             var conferenceSize = conferenceByTeamRow.Count(kvp => kvp.Value == conference && TeamId(kvp.Key) != NotreDameId);
             if (fcsOpponents > (conferenceSize <= 6 ? 2 : 1))
