@@ -118,7 +118,7 @@ namespace ScheduleMaker
                 {
                     plan.Init();
                     plans.Add(plan);
-                    report.AddRange(SetPlan(schedule, plan, type.Name));
+                    report.AddRange(SetPlan(schedule, plan, type.Name, rivalries, evenYear));
                 }
                 catch (Exception ex)
                 {
@@ -158,11 +158,55 @@ namespace ScheduleMaker
         private static HashSet<ScheduledGame> requiredGames = new HashSet<ScheduledGame>();
 
         /// <summary>
+        /// Makes away at home by a trade: home vs X and away vs Y become home vs away and X vs Y, so every team keeps its
+        /// number of games. X and Y are in different conferences (at most one of them an FCS team) and don't already meet;
+        /// neither game is in <paramref name="keep"/> (or a required game), a rivalry, locked, Notre Dame's or a conference
+        /// game (the conference plans are made from the conference games, so trading one away leaves a pairing that can't
+        /// be placed). Hands an FCS opponent on first, then opponents of the same tier. Returns the game, or null when no
+        /// trade works.
+        /// </summary>
+        private static ScheduledGame? MakeByTrade(PreseasonSchedule schedule, int awayTeam, int homeTeam, HashSet<(int, int)> keep, HashSet<(int, int)> rivalries, bool evenYear)
+        {
+            int Conference(int team) => ScheduleHelpers.TeamAndConferences.TryGetValue(team, out var c) ? c : -1;
+            bool Meet(int a, int b) => schedule.Games.Any(g => Pair(g.HomeTeamRow, g.AwayTeamRow) == Pair(a, b));
+            int Opponent(ScheduledGame g, int team) => g.HomeTeamRow == team ? g.AwayTeamRow : g.HomeTeamRow;
+            bool InConference(ScheduledGame g) => Conference(g.HomeTeamRow) is var c && c >= 0 && c != ScheduleHelpers.Independent && c == Conference(g.AwayTeamRow);
+            List<ScheduledGame> Tradeable(int team) => schedule.GamesFor(team)
+                .Where(g => !keep.Contains(Pair(g.HomeTeamRow, g.AwayTeamRow)) && !requiredGames.Contains(g) && !rivalries.Contains(Pair(g.HomeTeamRow, g.AwayTeamRow)) &&
+                    Opponent(g, team) != ScheduleBase.NotreDame && !InConference(g) &&
+                    !ScheduleBase.IsSharedLock(g.HomeTeamRow, g.AwayTeamRow, evenYear, g.Week, out _))
+                .ToList();
+
+            // never two FCS opponents, which would turn two FBS games against FCS teams into an FCS-vs-FCS game
+            var swap = Tradeable(homeTeam)
+                .SelectMany(ga => Tradeable(awayTeam).Select(gb => (Ga: ga, Gb: gb, X: Opponent(ga, homeTeam), Y: Opponent(gb, awayTeam))))
+                .Where(s => s.Ga != s.Gb && s.X != s.Y && !(FcsTeams.Contains(s.X) && FcsTeams.Contains(s.Y)) && Conference(s.X) != Conference(s.Y) && !Meet(s.X, s.Y))
+                .OrderBy(s => FcsTeams.Contains(s.X) || FcsTeams.Contains(s.Y) ? 0 : 1)
+                .ThenBy(s => IsP5(s.X) == IsP5(s.Y) ? 0 : 1)
+                .ThenBy(s => s.Ga.Week).ThenBy(s => s.Gb.Week)
+                .FirstOrDefault();
+            if (swap.Ga == null)
+            {
+                return null;
+            }
+
+            swap.Ga.SetHomeTeam(homeTeam);
+            swap.Ga.SetAwayTeam(awayTeam);
+            swap.Gb.SetHomeTeam(swap.X);
+            swap.Gb.SetAwayTeam(swap.Y);
+            foreach (var g in new[] { swap.Ga, swap.Gb })
+            {
+                // a neutral site or kickoff billing belonged to the old pairing
+                g.StadiumId = 0;
+                g.IsKickoffGame = false;
+            }
+
+            return swap.Ga;
+        }
+
+        /// <summary>
         /// Makes every required game exist with its host: a game the two teams already play gets the host, a missing one
-        /// is made by a trade (A vs X and B vs Y become A vs B and X vs Y, so every team keeps its number of games),
-        /// with X and Y in different conferences (at most one of them an FCS team) and not already meeting, and neither
-        /// game required, locked, Notre Dame's or a conference game (the conference plans are made from the conference
-        /// games, so trading one away leaves a pairing that can't be placed).
+        /// is made by a trade (<see cref="MakeByTrade"/>).
         /// </summary>
         private static IEnumerable<string> SetRequiredGames(PreseasonSchedule schedule, IReadOnlyList<(int Away, int Home)> required, HashSet<(int, int)> rivalries, bool evenYear)
         {
@@ -173,15 +217,7 @@ namespace ScheduleMaker
             }
 
             var requiredPairs = new HashSet<(int, int)>(required.Select(r => Pair(r.Away, r.Home)));
-            int Conference(int team) => ScheduleHelpers.TeamAndConferences.TryGetValue(team, out var c) ? c : -1;
             ScheduledGame? Between(int a, int b) => schedule.Games.FirstOrDefault(g => Pair(g.HomeTeamRow, g.AwayTeamRow) == Pair(a, b));
-            int Opponent(ScheduledGame g, int team) => g.HomeTeamRow == team ? g.AwayTeamRow : g.HomeTeamRow;
-            bool InConference(ScheduledGame g) => Conference(g.HomeTeamRow) is var c && c >= 0 && c != ScheduleHelpers.Independent && c == Conference(g.AwayTeamRow);
-            List<ScheduledGame> Tradeable(int team) => schedule.GamesFor(team)
-                .Where(g => !requiredPairs.Contains(Pair(g.HomeTeamRow, g.AwayTeamRow)) && !rivalries.Contains(Pair(g.HomeTeamRow, g.AwayTeamRow)) &&
-                    Opponent(g, team) != ScheduleBase.NotreDame && !InConference(g) &&
-                    !ScheduleBase.IsSharedLock(g.HomeTeamRow, g.AwayTeamRow, evenYear, g.Week, out _))
-                .ToList();
 
             int existed = 0, flipped = 0, traded = 0;
             var missing = new List<string>();
@@ -201,33 +237,14 @@ namespace ScheduleMaker
                     continue;
                 }
 
-                // prefer handing an FCS opponent on, then opponents of the same tier; never two FCS opponents, which would
-                // turn two FBS games against FCS teams into an FCS-vs-FCS game
-                var swap = Tradeable(homeTeam)
-                    .SelectMany(ga => Tradeable(awayTeam).Select(gb => (Ga: ga, Gb: gb, X: Opponent(ga, homeTeam), Y: Opponent(gb, awayTeam))))
-                    .Where(s => s.X != s.Y && !(FcsTeams.Contains(s.X) && FcsTeams.Contains(s.Y)) && Conference(s.X) != Conference(s.Y) && Between(s.X, s.Y) == null)
-                    .OrderBy(s => FcsTeams.Contains(s.X) || FcsTeams.Contains(s.Y) ? 0 : 1)
-                    .ThenBy(s => IsP5(s.X) == IsP5(s.Y) ? 0 : 1)
-                    .ThenBy(s => s.Ga.Week).ThenBy(s => s.Gb.Week)
-                    .FirstOrDefault();
-                if (swap.Ga == null)
+                var made = MakeByTrade(schedule, awayTeam, homeTeam, requiredPairs, rivalries, evenYear);
+                if (made == null)
                 {
                     missing.Add($"{schedule.TeamName(awayTeam)} at {schedule.TeamName(homeTeam)}");
                     continue;
                 }
 
-                swap.Ga.SetHomeTeam(homeTeam);
-                swap.Ga.SetAwayTeam(awayTeam);
-                swap.Gb.SetHomeTeam(swap.X);
-                swap.Gb.SetAwayTeam(swap.Y);
-                foreach (var g in new[] { swap.Ga, swap.Gb })
-                {
-                    // a neutral site or kickoff billing belonged to the old pairing
-                    g.StadiumId = 0;
-                    g.IsKickoffGame = false;
-                }
-
-                requiredGames.Add(swap.Ga);
+                requiredGames.Add(made);
                 traded++;
             }
 
@@ -567,9 +584,11 @@ namespace ScheduleMaker
 
         /// <summary>
         /// The conference's games become its plan: pairings in the plan keep their game and get the plan's host, the rest
-        /// are reused for the plan's missing pairings. Weeks are arranged later.
+        /// are reused for the plan's missing pairings. When the game made fewer conference games than the plan has (CUSA's
+        /// round robin), each pairing still missing is made by a trade between the two teams' non-conference games
+        /// (<see cref="MakeByTrade"/>): the teams short of conference games fill in with each other. Weeks are arranged later.
         /// </summary>
-        private static IEnumerable<string> SetPlan(PreseasonSchedule schedule, ScheduleBase plan, string name)
+        private static IEnumerable<string> SetPlan(PreseasonSchedule schedule, ScheduleBase plan, string name, HashSet<(int, int)> rivalries, bool evenYear)
         {
             var opponents = plan.ConferenceSchedule;
             int HomeTeam(int a, int b) => PlanHomeTeam(plan, a, b);
@@ -602,10 +621,32 @@ namespace ScheduleMaker
             }
 
             yield return $"{name}: {kept.Count} games kept ({flipped} with home and away flipped), {newPairs.Count} changed to the plan's pairings.";
-            if (freed.Count != needed.Count)
+            if (freed.Count > needed.Count)
             {
                 yield return $"{name}: the game has {freed.Count} conference games outside the plan but the plan is missing {needed.Count}; " +
-                    $"{Math.Abs(freed.Count - needed.Count)} {(freed.Count > needed.Count ? "extra games were left as they were" : "pairings couldn't be placed")}.";
+                    $"{freed.Count - needed.Count} extra games were left as they were.";
+            }
+
+            // the game made too few conference games: the rest come from the teams' non-conference games
+            var keep = new HashSet<(int, int)>(requiredGames.Select(g => Pair(g.HomeTeamRow, g.AwayTeamRow)));
+            var traded = new List<string>();
+            var unplaced = new List<string>();
+            foreach (var pair in needed.OrderBy(p => p).Skip(freed.Count))
+            {
+                int home = HomeTeam(pair.Item1, pair.Item2);
+                int away = home == pair.Item1 ? pair.Item2 : pair.Item1;
+                var game = MakeByTrade(schedule, away, home, keep, rivalries, evenYear);
+                (game != null ? traded : unplaced).Add($"{schedule.TeamName(away)} at {schedule.TeamName(home)}");
+            }
+
+            if (traded.Count > 0)
+            {
+                yield return $"{name}: the game made too few conference games; {traded.Count} made from non-conference games: {string.Join(", ", traded)}.";
+            }
+
+            if (unplaced.Count > 0)
+            {
+                yield return $"{name}: no trade could make {string.Join(", ", unplaced)}.";
             }
         }
 
