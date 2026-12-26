@@ -139,6 +139,7 @@ namespace ScheduleMaker
 
             var moved = new Arrangement(schedule, locked, openWeeks).Solve(new Random(year));
             report.Add($"{moved} games moved to another week.");
+            report.AddRange(AddHawaiiGames(schedule, plans, locked, new Random(year)));
 
             // every game on Saturday (the game spreads some onto Thursdays and Fridays); days are set by hand afterwards
             int otherDays = 0;
@@ -711,6 +712,88 @@ namespace ScheduleMaker
             }
 
             return open;
+        }
+
+        // a team with a 13th game has one bye; it still mustn't play more than this many in a row
+        private const int MaxGamesInARowWithThirteen = 10;
+
+        /// <summary>
+        /// The Hawai'i exemption, once the season is arranged: Hawai'i and each Mountain West team that plays at Hawai'i get a
+        /// 13th game, in the earliest of their byes that leaves no more than <see cref="MaxGamesInARowWithThirteen"/> games
+        /// in a row. It takes over an FCS slot: another FBS team's game against an FCS team that week becomes a game against
+        /// the team instead (the FBS team keeps its host and its number of games), so each 13th game is one FCS game fewer.
+        /// The FBS team is from outside the Mountain West and doesn't already play the team, and its game isn't locked; among
+        /// those, it's picked at random (seeded by the year, so the same save always comes out the same).
+        /// </summary>
+        private static IEnumerable<string> AddHawaiiGames(PreseasonSchedule schedule, List<ScheduleBase> plans, HashSet<ScheduledGame> locked, Random random)
+        {
+            var mwc = plans.OfType<MWCSchedule>().FirstOrDefault();
+            if (mwc == null)
+            {
+                yield return "Hawai'i exemption: no Mountain West plan, so no 13th games.";
+                yield break;
+            }
+
+            var conference = mwc.ConferenceSchedule.Keys.ToHashSet();
+            List<ScheduledGame> Games(int team) => schedule.Games.Where(g => g.IsEnabled && (g.HomeTeamRow == team || g.AwayTeamRow == team)).ToList();
+            bool Meet(int a, int b) => schedule.Games.Any(g => g.IsEnabled && Pair(g.HomeTeamRow, g.AwayTeamRow) == Pair(a, b));
+            int LongestRun(int team, int extraWeek)
+            {
+                var playing = Games(team).Select(g => g.Week).Append(extraWeek).ToHashSet();
+                int run = 0, longest = 0;
+                for (int week = FirstWeek; week <= LastScheduledWeek; week++)
+                {
+                    run = playing.Contains(week) ? run + 1 : 0;
+                    longest = Math.Max(longest, run);
+                }
+
+                return longest;
+            }
+
+            var visitors = schedule.Games.Where(g => g.IsEnabled && g.HomeTeamRow == ScheduleBase.Hawaii && conference.Contains(g.AwayTeamRow))
+                .Select(g => g.AwayTeamRow).Distinct().OrderBy(t => schedule.TeamName(t));
+            var added = new List<string>();
+            var missed = new List<string>();
+            foreach (var team in visitors.Prepend(ScheduleBase.Hawaii))
+            {
+                var games = Games(team);
+                var byes = Enumerable.Range(FirstWeek, LastScheduledWeek - FirstWeek + 1).Where(w => games.All(g => g.Week != w));
+                var slot = byes.Where(w => LongestRun(team, w) <= MaxGamesInARowWithThirteen)
+                    .Select(w => schedule.Games
+                        .Where(g => g.IsEnabled && g.Week == w && !locked.Contains(g) && !requiredGames.Contains(g) &&
+                            (FcsTeams.Contains(g.HomeTeamRow) != FcsTeams.Contains(g.AwayTeamRow)))
+                        .Select(g => (Game: g, Fbs: FcsTeams.Contains(g.HomeTeamRow) ? g.AwayTeamRow : g.HomeTeamRow))
+                        .Where(s => s.Fbs != team && !conference.Contains(s.Fbs) && !Meet(s.Fbs, team))
+                        .OrderBy(s => s.Game.HomeTeamRow).ThenBy(s => s.Game.AwayTeamRow)
+                        .OrderBy(_ => random.Next())
+                        .FirstOrDefault())
+                    .FirstOrDefault(s => s.Game != null);
+                if (slot.Game == null)
+                {
+                    missed.Add(schedule.TeamName(team) ?? team.ToString());
+                    continue;
+                }
+
+                // the team takes the FCS team's place
+                if (FcsTeams.Contains(slot.Game.HomeTeamRow))
+                {
+                    slot.Game.SetHomeTeam(team);
+                }
+                else
+                {
+                    slot.Game.SetAwayTeam(team);
+                }
+
+                slot.Game.StadiumId = 0;
+                slot.Game.IsKickoffGame = false;
+                added.Add($"{Describe(schedule, slot.Game)} (week {slot.Game.Week})");
+            }
+
+            yield return $"Hawai'i exemption: {added.Count} 13th games, each in place of an FCS game ({CountFcsGames(schedule)} FCS games now): {string.Join(", ", added)}.";
+            if (missed.Count > 0)
+            {
+                yield return $"Hawai'i exemption: no FCS slot in a bye week for {string.Join(", ", missed)}.";
+            }
         }
 
         /// <summary>
