@@ -13,10 +13,11 @@ namespace ScheduleMaker
     internal sealed class ScheduleModelExporter
     {
         private const int NotreDameId = 68;
+        private const int UConnId = 100;
         private const int IndependentsId = 5;
         private const int AmericanId = 3;
 
-        /// <summary>ACC, Big Ten, Big 12, Pac-12, SEC (Notre Dame also counts as P5 where noted).</summary>
+        /// <summary>ACC, Big Ten, Big 12, Pac-12, SEC (Notre Dame and UConn also count as P5 where noted).</summary>
         private static readonly HashSet<int> P5Conferences = new HashSet<int> { 0, 1, 2, 10, 11 };
 
         /// <summary>SeasonGame/known-game day -> the model's day (0 Monday ... 6 Sunday).</summary>
@@ -67,9 +68,10 @@ namespace ScheduleMaker
 
         private bool IsP5(int row) => P5Conferences.Contains(Conference(row));
 
-        private bool IsP5OrNotreDame(int row) => IsP5(row) || TeamId(row) == NotreDameId;
+        /// <summary>A P5 team, or Notre Dame or UConn, which count as P5 opponents for P5 teams (not for G5 teams).</summary>
+        private bool IsP5OrNotreDame(int row) => IsP5(row) || TeamId(row) == NotreDameId || TeamId(row) == UConnId;
 
-        /// <summary>MWC, MAC, Sun Belt, American, CUSA and the independents other than Notre Dame.</summary>
+        /// <summary>MWC, MAC, Sun Belt, American, CUSA and the independents other than Notre Dame and UConn.</summary>
         private bool IsG5(int row) => !IsFcs(row) && !IsP5OrNotreDame(row);
 
         /// <summary>Short name as the old file had it; the generic FCS teams read "FCS E", "FCS MW" ...</summary>
@@ -90,7 +92,7 @@ namespace ScheduleMaker
 
         private bool IsP5NonConferenceGame(ScheduledGame g) => !IsConferenceGame(g) && IsP5OrNotreDame(g.HomeTeamRow) && IsP5OrNotreDame(g.AwayTeamRow);
 
-        /// <summary>A non-conference game with at least one P5 team (Notre Dame not counted).</summary>
+        /// <summary>A non-conference game with at least one P5 team (Notre Dame and UConn not counted).</summary>
         private bool IsP5GameAnyOpponent(ScheduledGame g) => !IsConferenceGame(g) && (IsP5(g.HomeTeamRow) || IsP5(g.AwayTeamRow));
 
         private bool IsG5Game(ScheduledGame g) =>
