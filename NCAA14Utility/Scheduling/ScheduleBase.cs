@@ -375,6 +375,16 @@ namespace NCAA14Utility.Scheduling
         public bool IsEvenYear => this.Year % 2 == 0;
 
         /// <summary>
+        /// A week the conference takes off: no conference games, every team has a bye except one, which plays its FCS game
+        /// that week and has its bye the week after (how an odd-sized conference fits the week in). Null when the
+        /// conference plays through.
+        /// </summary>
+        public virtual int? ConferenceByeWeek => null;
+
+        /// <summary>Teams that are never the one playing in the <see cref="ConferenceByeWeek"/>.</summary>
+        public virtual IReadOnlyCollection<int> ByeWeekGameExempt => Array.Empty<int>();
+
+        /// <summary>
         /// Whether a game must be played in a particular week: true with that week in <paramref name="expectedWeek"/>
         /// (its current week when it just mustn't move), false when it can go anywhere.
         /// </summary>

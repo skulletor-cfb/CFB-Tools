@@ -23,6 +23,11 @@ namespace NCAA14Utility.Scheduling
         // EADBEditor's MACLocks; which pair of rivalries ends the season goes by the year
         protected override Func<int, int, int?>[] LockChecks => Array.Empty<Func<int, int, int?>>();
 
+        // the last Saturday in October off; UMass, which ends its season against UConn, is never the team playing that week
+        public override int? ConferenceByeWeek => LastWeekOfOctober;
+
+        public override IReadOnlyCollection<int> ByeWeekGameExempt => new[] { UMass };
+
         public static Dictionary<int, int[]> CreateP()
         {
             return new List<KeyValuePair<int, int[]>>

@@ -135,8 +135,9 @@ namespace ScheduleMaker
             var locked = ApplyLocks(schedule, plans, evenYear, lockNotes);
             report.Add($"{locked.Count} locked games in their weeks: {string.Join(", ", locked.OrderBy(g => g.Week).Select(g => $"{Describe(schedule, g)} (week {g.Week})"))}.");
             report.AddRange(lockNotes);
+            var openWeeks = SetConferenceByeWeeks(schedule, plans, locked, year, report);
 
-            var moved = new Arrangement(schedule, locked).Solve(new Random(year));
+            var moved = new Arrangement(schedule, locked, openWeeks).Solve(new Random(year));
             report.Add($"{moved} games moved to another week.");
 
             // every game on Saturday (the game spreads some onto Thursdays and Fridays); days are set by hand afterwards
@@ -655,6 +656,64 @@ namespace ScheduleMaker
         }
 
         /// <summary>
+        /// A conference's bye week (<see cref="ScheduleBase.ConferenceByeWeek"/>: the MAC's last Saturday in October). One
+        /// team, in turn by year among those with an FCS game (never one of <see cref="ScheduleBase.ByeWeekGameExempt"/>),
+        /// has that game locked into the week and its bye the week after; every other team has the week off. Returns the
+        /// weeks each team must keep open, for the arrangement.
+        /// </summary>
+        private static Dictionary<int, List<int>> SetConferenceByeWeeks(PreseasonSchedule schedule, List<ScheduleBase> plans, HashSet<ScheduledGame> locked, int year, List<string> report)
+        {
+            var open = new Dictionary<int, List<int>>();
+            void KeepOpen(int team, int week)
+            {
+                if (!open.TryGetValue(team, out var weeks))
+                {
+                    open[team] = weeks = new List<int>();
+                }
+
+                weeks.Add(week);
+            }
+
+            bool LockedIn(int team, int week) => locked.Any(g => g.Week == week && (g.HomeTeamRow == team || g.AwayTeamRow == team));
+            ScheduledGame? FcsGame(int team) => schedule.GamesFor(team)
+                .FirstOrDefault(g => (FcsTeams.Contains(g.HomeTeamRow) || FcsTeams.Contains(g.AwayTeamRow)) && !locked.Contains(g));
+
+            foreach (var plan in plans)
+            {
+                if (plan.ConferenceByeWeek is not int week)
+                {
+                    continue;
+                }
+
+                var name = plan.GetType().Name.Replace("Schedule", string.Empty);
+                var teams = plan.ConferenceSchedule.Keys.OrderBy(t => t).ToList();
+                var date = new NCAA14Utility.SeasonCalendar(year).Weeks[week];
+                var candidates = teams.Where(t => !plan.ByeWeekGameExempt.Contains(t) && FcsGame(t) != null && !LockedIn(t, week) && !LockedIn(t, week + 1)).ToList();
+                if (candidates.Count == 0)
+                {
+                    teams.ForEach(t => KeepOpen(t, week));
+                    report.Add($"{name} bye week {week} ({date:M/d}): no team has an FCS game to play that week, so every team has it off.");
+                    continue;
+                }
+
+                int playing = candidates[year % candidates.Count];
+                var game = FcsGame(playing)!;
+                game.Week = week;
+                locked.Add(game);
+                KeepOpen(playing, week + 1);
+                var off = teams.Where(t => t != playing).ToList();
+                off.ForEach(t => KeepOpen(t, week));
+
+                var clashes = locked.Where(g => g.Week == week && off.Any(t => g.HomeTeamRow == t || g.AwayTeamRow == t)).ToList();
+                report.Add($"{name} bye week {week} ({date:M/d}): {Describe(schedule, game)} that week and {schedule.TeamName(playing)}'s bye the week after; " +
+                    $"the other {off.Count} teams have the week off." +
+                    (clashes.Count > 0 ? $" Locked games still in that week: {string.Join(", ", clashes.Select(g => Describe(schedule, g)))}." : string.Empty));
+            }
+
+            return open;
+        }
+
+        /// <summary>
         /// Every game with an FBS team in it, arranged in weeks 0-13 around the locked games. A local search (simulated
         /// annealing, seeded by the year so the same save always comes out the same) minimizes each team's
         /// <see cref="SeasonCost"/> plus <see cref="LateNonConferenceCost"/> for each week a non-conference game (other
@@ -664,6 +723,8 @@ namespace ScheduleMaker
         /// game before week 4, <see cref="LateFcsCost"/> for each week an FCS game is played after week 4,
         /// <see cref="LastWeekFcsCost"/> for an FCS game in week 13 and <see cref="ShortWeekCost"/> for
         /// each game a week is short of its share (so byes don't pile up in one week), starting from <see cref="Seed"/>.
+        /// A game in a week its team must keep open (a conference bye week, see <see cref="SetConferenceByeWeeks"/>) costs
+        /// as much as a double booking.
         /// </summary>
         private sealed class Arrangement
         {
@@ -681,9 +742,12 @@ namespace ScheduleMaker
             private readonly bool[] fcsGame;
             private readonly int[] movable;
             private readonly Dictionary<int, int[]> gamesByTeam;
+            // weeks a team must have off
+            private readonly Dictionary<int, List<int>> openWeeks;
 
-            public Arrangement(PreseasonSchedule schedule, HashSet<ScheduledGame> locked)
+            public Arrangement(PreseasonSchedule schedule, HashSet<ScheduledGame> locked, Dictionary<int, List<int>> openWeeks)
             {
+                this.openWeeks = openWeeks;
                 games = schedule.Games.Where(g => !FcsTeams.Contains(g.HomeTeamRow) || !FcsTeams.Contains(g.AwayTeamRow)).ToList();
                 originalWeeks = games.Select(g => g.Week).ToArray();
                 weeks = games.Select(g => locked.Contains(g) ? g.Week : Math.Min(g.Week, LastScheduledWeek)).ToArray();
@@ -714,6 +778,13 @@ namespace ScheduleMaker
                 const int Weeks = LastScheduledWeek - FirstWeek + 1;
                 var busy = gamesByTeam.Keys.ToDictionary(t => t, _ => new bool[LastScheduledWeek + 2]);
                 bool Busy(int team, int week) => busy.TryGetValue(team, out var b) && b[week];
+                foreach (var (team, open) in openWeeks)
+                {
+                    if (busy.TryGetValue(team, out var b))
+                    {
+                        open.Where(w => w < b.Length).ToList().ForEach(w => b[w] = true);
+                    }
+                }
                 void Book(int g)
                 {
                     foreach (var team in new[] { home[g], away[g] })
@@ -940,7 +1011,16 @@ namespace ScheduleMaker
                     site[weeks[g]] = hosted[g] == 0 ? 0 : home[g] == team ? 1 : -1;
                 }
 
-                return SeasonCost(perWeek, site);
+                int cost = SeasonCost(perWeek, site);
+                if (openWeeks.TryGetValue(team, out var open))
+                {
+                    foreach (var week in open)
+                    {
+                        cost += week < perWeek.Length ? perWeek[week] * DoubleBookedCost : 0;
+                    }
+                }
+
+                return cost;
             }
         }
 

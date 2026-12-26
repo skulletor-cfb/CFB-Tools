@@ -7,8 +7,9 @@ namespace ScheduleMaker
     /// Ctrl+L, and after Ctrl+Z. Checks the season's conference games against each conference plan, the same plans and hosts
     /// Ctrl+Z applies (<see cref="SeasonInitializer.ConferencePlanTypes"/>, <see cref="SeasonInitializer.PlanHomeTeam"/>):
     /// a plan that doesn't load, a pairing that's missing or scheduled more than once, a game the other team hosts, a
-    /// conference game that isn't in the plan, the plan and the save disagreeing on who's in the conference, and a team with
-    /// a different number of conference games. Changes nothing.
+    /// conference game that isn't in the plan, the plan and the save disagreeing on who's in the conference, a team with
+    /// a different number of conference games, and a bye week (<see cref="ScheduleBase.ConferenceByeWeek"/>) that isn't
+    /// one team playing an FCS team, never an exempt team, with its bye the week after. Changes nothing.
     /// </summary>
     internal static class ConferenceAudit
     {
@@ -91,6 +92,38 @@ namespace ScheduleMaker
                     }
                 }
 
+                // the bye week: one team plays, against an FCS team, and has the next week off; everyone else is off
+                if (plan.ConferenceByeWeek is int byeWeek)
+                {
+                    bool Plays(int team, int week) => games.Any(g => g.Week == week && (g.HomeTeamRow == team || g.AwayTeamRow == team));
+                    var playing = teams.Where(t => Plays(t, byeWeek)).OrderBy(Name).ToList();
+                    found.AddRange(conferenceGames.Where(g => g.Week == byeWeek)
+                        .Select(g => $"conference game in the bye week ({byeWeek}): {Name(g.AwayTeamRow)} at {Name(g.HomeTeamRow)}"));
+                    if (playing.Count != 1)
+                    {
+                        found.Add($"{playing.Count} teams play in the bye week ({byeWeek}), the plan has 1" +
+                            (playing.Count > 1 ? $": {string.Join(", ", playing.Select(Name))}" : string.Empty));
+                    }
+
+                    foreach (var team in playing)
+                    {
+                        if (plan.ByeWeekGameExempt.Contains(team))
+                        {
+                            found.Add($"{Name(team)} plays in the bye week ({byeWeek}), but never should");
+                        }
+
+                        foreach (var game in games.Where(g => g.Week == byeWeek && (g.HomeTeamRow == team || g.AwayTeamRow == team) && !IsFcsGame(g)))
+                        {
+                            found.Add($"the bye week's game isn't against an FCS team: {Name(game.AwayTeamRow)} at {Name(game.HomeTeamRow)}");
+                        }
+
+                        if (playing.Count == 1 && Plays(team, byeWeek + 1))
+                        {
+                            found.Add($"{Name(team)} plays in the bye week ({byeWeek}) and the week after; its bye belongs the week after");
+                        }
+                    }
+                }
+
                 summary.Add(found.Count == 0
                     ? $"{name}: matches ({pairs.Count} games)"
                     : $"{name}: {found.Count} mismatches ({pairs.Count} plan games, {conferenceGames.Count} in the season)");
@@ -106,5 +139,10 @@ namespace ScheduleMaker
             (result.Mismatches.Count > 0 ? "\n\n" + string.Join("\n", result.Mismatches) : string.Empty);
 
         private static (int, int) Pair(int a, int b) => a < b ? (a, b) : (b, a);
+
+        // the game's generic FCS opponents
+        private static bool IsFcsGame(ScheduledGame game) =>
+            new[] { ScheduleBase.FCSEast, ScheduleBase.FCSMidwest, ScheduleBase.FCSNorthwest, ScheduleBase.FCSSoutheast, ScheduleBase.FCSWest }
+                .Any(t => game.HomeTeamRow == t || game.AwayTeamRow == t);
     }
 }
