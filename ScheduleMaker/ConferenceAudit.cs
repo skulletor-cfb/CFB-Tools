@@ -9,7 +9,8 @@ namespace ScheduleMaker
     /// a plan that doesn't load, a pairing that's missing or scheduled more than once, a game the other team hosts, a
     /// conference game that isn't in the plan, the plan and the save disagreeing on who's in the conference, a team with
     /// a different number of conference games, and a bye week (<see cref="ScheduleBase.ConferenceByeWeek"/>) that isn't
-    /// one team playing an FCS team, never an exempt team, with its bye the week after. Changes nothing.
+    /// one team playing an FCS team, never an exempt team, with its bye the week after. Then, for the whole season, any game
+    /// after week <see cref="ScheduleBase.LastRegularSeasonWeek"/>. Changes nothing.
     /// </summary>
     internal static class ConferenceAudit
     {
@@ -129,6 +130,13 @@ namespace ScheduleMaker
                     : $"{name}: {found.Count} mismatches ({pairs.Count} plan games, {conferenceGames.Count} in the season)");
                 mismatches.AddRange(found.Select(line => $"{name}: {line}"));
             }
+
+            // every game in the regular season's weeks (the game can run its own schedule a week longer)
+            var late = games.Where(g => g.Week > ScheduleBase.LastRegularSeasonWeek).OrderBy(g => g.Week).ToList();
+            summary.Add(late.Count == 0
+                ? $"Weeks: matches (every game in weeks 0-{ScheduleBase.LastRegularSeasonWeek})"
+                : $"Weeks: {late.Count} games after week {ScheduleBase.LastRegularSeasonWeek}");
+            mismatches.AddRange(late.Select(g => $"Weeks: after week {ScheduleBase.LastRegularSeasonWeek}: week {g.Week} {Name(g.AwayTeamRow)} at {Name(g.HomeTeamRow)}"));
 
             return new Result(summary, mismatches);
         }

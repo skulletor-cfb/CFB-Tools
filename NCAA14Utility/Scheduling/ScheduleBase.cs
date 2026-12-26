@@ -423,12 +423,18 @@ namespace NCAA14Utility.Scheduling
         /// <summary>The week a date falls in.</summary>
         protected int WeekOf(DateTime date) => (int)(date - this.Calendar.FirstDayOfSeason).TotalDays / 7;
 
-        /// <summary>Rivalries that never move from the week the game schedules them.</summary>
+        /// <summary>
+        /// Rivalries that never move from the week the game schedules them, unless that's after <see cref="LastRegularSeasonWeek"/>
+        /// (some seasons the game runs its schedule to week 14 and puts the rivalry weekend there).
+        /// </summary>
         private static readonly (int, int)[] FixedRivalries =
         {
             (Navy, NotreDame), (Army, AF), (AF, Navy),
             (FSU, UF), (UGA, GT), (Clemson, SCAR), (UL, UK),
         };
+
+        /// <summary>The regular season's last week (weeks are 0-13).</summary>
+        public const int LastRegularSeasonWeek = 13;
 
         public const int ArmyNavyWeek = 13;
 
@@ -436,8 +442,8 @@ namespace NCAA14Utility.Scheduling
         public const int UConnUMassWeek = 13;
 
         /// <summary>
-        /// Army-Navy and UConn-UMass in week 13 and the fixed rivalries where they are, plus Notre Dame's: it travels to
-        /// Stanford (even years) or USC (odd years) in week 13 and hosts the other in week 7.
+        /// Army-Navy and UConn-UMass in week 13 and the fixed rivalries where they are (week 13 at the latest), plus Notre
+        /// Dame's: it travels to Stanford (even years) or USC (odd years) in week 13 and hosts the other in week 7.
         /// </summary>
         public static bool IsSharedLock(int team1, int team2, bool evenYear, int currentWeek, out int expectedWeek)
         {
@@ -458,6 +464,7 @@ namespace NCAA14Utility.Scheduling
 
             if (FixedRivalries.Any(r => Is(r.Item1, r.Item2)))
             {
+                expectedWeek = Math.Min(currentWeek, LastRegularSeasonWeek);
                 return true;
             }
 

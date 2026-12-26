@@ -139,7 +139,7 @@ namespace ScheduleMaker
 
             var moved = new Arrangement(schedule, locked, openWeeks).Solve(new Random(year));
             report.Add($"{moved} games moved to another week.");
-            report.AddRange(AddHawaiiGames(schedule, plans, locked, new Random(year)));
+            report.AddRange(AddHawaiiGames(schedule, plans, locked, openWeeks, new Random(year)));
 
             // every game on Saturday (the game spreads some onto Thursdays and Fridays); days are set by hand afterwards
             int otherDays = 0;
@@ -764,9 +764,13 @@ namespace ScheduleMaker
         /// in a row. It takes over an FCS slot: another FBS team's game against an FCS team that week becomes a game against
         /// the team instead (the FBS team keeps its host and its number of games), so each 13th game is one FCS game fewer.
         /// The FBS team is from outside the Mountain West and doesn't already play the team, and its game isn't locked; among
-        /// those, it's picked at random (seeded by the year, so the same save always comes out the same).
+        /// those, it's picked at random (seeded by the year, so the same save always comes out the same). FCS games are mostly
+        /// early, so when none of the team's byes has one, one of its games moves into a bye to free a week that does: its own
+        /// FCS game first (an FCS team can play any week), else a game whose opponent is also off that week, may play then
+        /// (<paramref name="openWeeks"/>) and doesn't get a longer streak (or one past <see cref="MaxGamesWithoutBye"/>).
         /// </summary>
-        private static IEnumerable<string> AddHawaiiGames(PreseasonSchedule schedule, List<ScheduleBase> plans, HashSet<ScheduledGame> locked, Random random)
+        private static IEnumerable<string> AddHawaiiGames(PreseasonSchedule schedule, List<ScheduleBase> plans, HashSet<ScheduledGame> locked,
+            Dictionary<int, List<int>> openWeeks, Random random)
         {
             var mwc = plans.OfType<MWCSchedule>().FirstOrDefault();
             if (mwc == null)
@@ -778,9 +782,13 @@ namespace ScheduleMaker
             var conference = mwc.ConferenceSchedule.Keys.ToHashSet();
             List<ScheduledGame> Games(int team) => schedule.Games.Where(g => g.IsEnabled && (g.HomeTeamRow == team || g.AwayTeamRow == team)).ToList();
             bool Meet(int a, int b) => schedule.Games.Any(g => g.IsEnabled && Pair(g.HomeTeamRow, g.AwayTeamRow) == Pair(a, b));
-            int LongestRun(int team, int extraWeek)
+            bool IsFcsGame(ScheduledGame g) => FcsTeams.Contains(g.HomeTeamRow) || FcsTeams.Contains(g.AwayTeamRow);
+            int Opponent(ScheduledGame g, int team) => g.HomeTeamRow == team ? g.AwayTeamRow : g.HomeTeamRow;
+            // the weeks a team plays, with one game moved
+            IEnumerable<int> Weeks(int team, ScheduledGame? moved = null, int to = -1) => Games(team).Select(g => g == moved ? to : g.Week);
+            static int LongestRun(IEnumerable<int> weeks)
             {
-                var playing = Games(team).Select(g => g.Week).Append(extraWeek).ToHashSet();
+                var playing = weeks.ToHashSet();
                 int run = 0, longest = 0;
                 for (int week = FirstWeek; week <= LastScheduledWeek; week++)
                 {
@@ -791,6 +799,16 @@ namespace ScheduleMaker
                 return longest;
             }
 
+            // an FBS team's FCS game in the week that the team can take over
+            (ScheduledGame? Game, int Fbs) FcsSlot(int team, int week, int notTeam) => schedule.Games
+                .Where(g => g.IsEnabled && g.Week == week && !locked.Contains(g) && !requiredGames.Contains(g) &&
+                    (FcsTeams.Contains(g.HomeTeamRow) != FcsTeams.Contains(g.AwayTeamRow)))
+                .Select(g => (Game: (ScheduledGame?)g, Fbs: FcsTeams.Contains(g.HomeTeamRow) ? g.AwayTeamRow : g.HomeTeamRow))
+                .Where(s => s.Fbs != team && s.Fbs != notTeam && !conference.Contains(s.Fbs) && !Meet(s.Fbs, team))
+                .OrderBy(s => s.Game!.HomeTeamRow).ThenBy(s => s.Game!.AwayTeamRow)
+                .OrderBy(_ => random.Next())
+                .FirstOrDefault();
+
             var visitors = schedule.Games.Where(g => g.IsEnabled && g.HomeTeamRow == ScheduleBase.Hawaii && conference.Contains(g.AwayTeamRow))
                 .Select(g => g.AwayTeamRow).Distinct().OrderBy(t => schedule.TeamName(t));
             var added = new List<string>();
@@ -798,17 +816,48 @@ namespace ScheduleMaker
             foreach (var team in visitors.Prepend(ScheduleBase.Hawaii))
             {
                 var games = Games(team);
-                var byes = Enumerable.Range(FirstWeek, LastScheduledWeek - FirstWeek + 1).Where(w => games.All(g => g.Week != w));
-                var slot = byes.Where(w => LongestRun(team, w) <= MaxGamesInARowWithThirteen)
-                    .Select(w => schedule.Games
-                        .Where(g => g.IsEnabled && g.Week == w && !locked.Contains(g) && !requiredGames.Contains(g) &&
-                            (FcsTeams.Contains(g.HomeTeamRow) != FcsTeams.Contains(g.AwayTeamRow)))
-                        .Select(g => (Game: g, Fbs: FcsTeams.Contains(g.HomeTeamRow) ? g.AwayTeamRow : g.HomeTeamRow))
-                        .Where(s => s.Fbs != team && !conference.Contains(s.Fbs) && !Meet(s.Fbs, team))
-                        .OrderBy(s => s.Game.HomeTeamRow).ThenBy(s => s.Game.AwayTeamRow)
-                        .OrderBy(_ => random.Next())
-                        .FirstOrDefault())
-                    .FirstOrDefault(s => s.Game != null);
+                var byes = Enumerable.Range(FirstWeek, LastScheduledWeek - FirstWeek + 1).Where(w => games.All(g => g.Week != w)).ToList();
+                (ScheduledGame? Game, int Fbs) slot = default;
+                foreach (var week in byes.Where(w => LongestRun(Weeks(team).Append(w)) <= MaxGamesInARowWithThirteen))
+                {
+                    slot = FcsSlot(team, week, -1);
+                    if (slot.Game != null)
+                    {
+                        break;
+                    }
+                }
+
+                // no FCS game in its byes: move one of its games into a bye, freeing a week that has one
+                string moved = string.Empty;
+                foreach (var game in slot.Game != null ? new List<ScheduledGame>() :
+                    games.Where(g => !locked.Contains(g) && !requiredGames.Contains(g)).OrderBy(g => g.Week).ThenBy(g => IsFcsGame(g) ? 0 : 1).ToList())
+                {
+                    int opponent = Opponent(game, team);
+                    foreach (var bye in byes)
+                    {
+                        bool opponentFree = FcsTeams.Contains(opponent) ||
+                            (Games(opponent).All(g => g.Week != bye) && !(openWeeks.TryGetValue(opponent, out var open) && open.Contains(bye)) &&
+                             LongestRun(Weeks(opponent, game, bye)) <= Math.Max(MaxGamesWithoutBye, LongestRun(Weeks(opponent))));
+                        if (!opponentFree || LongestRun(Weeks(team, game, bye).Append(game.Week)) > MaxGamesInARowWithThirteen)
+                        {
+                            continue;
+                        }
+
+                        slot = FcsSlot(team, game.Week, opponent);
+                        if (slot.Game != null)
+                        {
+                            moved = $", after moving {Describe(schedule, game)} from week {game.Week} to week {bye}";
+                            game.Week = bye;
+                            break;
+                        }
+                    }
+
+                    if (slot.Game != null)
+                    {
+                        break;
+                    }
+                }
+
                 if (slot.Game == null)
                 {
                     missed.Add(schedule.TeamName(team) ?? team.ToString());
@@ -827,13 +876,13 @@ namespace ScheduleMaker
 
                 slot.Game.StadiumId = 0;
                 slot.Game.IsKickoffGame = false;
-                added.Add($"{Describe(schedule, slot.Game)} (week {slot.Game.Week})");
+                added.Add($"{Describe(schedule, slot.Game)} (week {slot.Game.Week}{moved})");
             }
 
             yield return $"Hawai'i exemption: {added.Count} 13th games, each in place of an FCS game ({CountFcsGames(schedule)} FCS games now): {string.Join(", ", added)}.";
             if (missed.Count > 0)
             {
-                yield return $"Hawai'i exemption: no FCS slot in a bye week for {string.Join(", ", missed)}.";
+                yield return $"Hawai'i exemption: no FCS slot for {string.Join(", ", missed)}, even after moving one of their games into a bye.";
             }
         }
 
