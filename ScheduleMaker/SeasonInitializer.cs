@@ -159,7 +159,8 @@ namespace ScheduleMaker
         /// Makes every required game exist with its host: a game the two teams already play gets the host, a missing one
         /// is made by a trade (A vs X and B vs Y become A vs B and X vs Y, so every team keeps its number of games),
         /// with X and Y in different conferences (at most one of them an FCS team) and not already meeting, and neither
-        /// game required, locked or Notre Dame's.
+        /// game required, locked, Notre Dame's or a conference game (the conference plans are made from the conference
+        /// games, so trading one away leaves a pairing that can't be placed).
         /// </summary>
         private static IEnumerable<string> SetRequiredGames(PreseasonSchedule schedule, IReadOnlyList<(int Away, int Home)> required, HashSet<(int, int)> rivalries, bool evenYear)
         {
@@ -173,9 +174,10 @@ namespace ScheduleMaker
             int Conference(int team) => ScheduleHelpers.TeamAndConferences.TryGetValue(team, out var c) ? c : -1;
             ScheduledGame? Between(int a, int b) => schedule.Games.FirstOrDefault(g => Pair(g.HomeTeamRow, g.AwayTeamRow) == Pair(a, b));
             int Opponent(ScheduledGame g, int team) => g.HomeTeamRow == team ? g.AwayTeamRow : g.HomeTeamRow;
+            bool InConference(ScheduledGame g) => Conference(g.HomeTeamRow) is var c && c >= 0 && c != ScheduleHelpers.Independent && c == Conference(g.AwayTeamRow);
             List<ScheduledGame> Tradeable(int team) => schedule.GamesFor(team)
                 .Where(g => !requiredPairs.Contains(Pair(g.HomeTeamRow, g.AwayTeamRow)) && !rivalries.Contains(Pair(g.HomeTeamRow, g.AwayTeamRow)) &&
-                    Opponent(g, team) != ScheduleBase.NotreDame &&
+                    Opponent(g, team) != ScheduleBase.NotreDame && !InConference(g) &&
                     !ScheduleBase.IsSharedLock(g.HomeTeamRow, g.AwayTeamRow, evenYear, g.Week, out _))
                 .ToList();
 

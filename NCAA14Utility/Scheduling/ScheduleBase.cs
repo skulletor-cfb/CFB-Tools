@@ -422,9 +422,12 @@ namespace NCAA14Utility.Scheduling
 
         public const int ArmyNavyWeek = 13;
 
+        /// <summary>UConn and UMass end their seasons against each other (UMass is the 13-team MAC's odd team out that week).</summary>
+        public const int UConnUMassWeek = 13;
+
         /// <summary>
-        /// Army-Navy in week 13 and the fixed rivalries where they are, plus Notre Dame's: it travels to Stanford (even
-        /// years) or USC (odd years) in week 13 and hosts the other in week 7.
+        /// Army-Navy and UConn-UMass in week 13 and the fixed rivalries where they are, plus Notre Dame's: it travels to
+        /// Stanford (even years) or USC (odd years) in week 13 and hosts the other in week 7.
         /// </summary>
         public static bool IsSharedLock(int team1, int team2, bool evenYear, int currentWeek, out int expectedWeek)
         {
@@ -434,6 +437,12 @@ namespace NCAA14Utility.Scheduling
             if (Is(Army, Navy))
             {
                 expectedWeek = ArmyNavyWeek;
+                return true;
+            }
+
+            if (Is(UConn, UMass))
+            {
+                expectedWeek = UConnUMassWeek;
                 return true;
             }
 
