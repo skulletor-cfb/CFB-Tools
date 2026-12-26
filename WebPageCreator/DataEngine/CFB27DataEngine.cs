@@ -1022,7 +1022,7 @@ namespace EA_DB_Editor
             [0x80DA11F2] = (game) => (Name: "Union Jack Classic", id: 267762),
             [0x80654CE3] = (game) =>
             {
-                if (game.Week == 0 && game.GameDay == GameDays["Friday"])
+                if (game.Week <= 1 && game.GameDay == GameDays["Friday"])
                 {
                     return (Name: "MGM Classic", id: 999000);
                 }

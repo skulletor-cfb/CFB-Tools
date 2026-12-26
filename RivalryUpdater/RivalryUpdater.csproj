@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FranchiseFile\FranchiseFile.csproj" />
+    <!-- save Team rows to the site's team ids (CFBTeam.TeamRowToOldTeamIdMap) -->
+    <ProjectReference Include="..\CFB27.Data.Model\CFB27.Data.Model.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- real-life games of the rivalries the dynasty hasn't played 150 times -->
+    <EmbeddedResource Include="real-games.csv" LogicalName="RivalryUpdater.real-games.csv" />
+  </ItemGroup>
+
+</Project>
