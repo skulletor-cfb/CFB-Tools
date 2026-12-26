@@ -9,7 +9,8 @@ namespace ScheduleMaker
     /// a plan that doesn't load, a pairing that's missing or scheduled more than once, a game the other team hosts, a
     /// conference game that isn't in the plan, the plan and the save disagreeing on who's in the conference, a team with
     /// a different number of conference games, and a bye week (<see cref="ScheduleBase.ConferenceByeWeek"/>) that isn't
-    /// one team playing an FCS team, never an exempt team, with its bye the week after. Then, for the whole season, any game
+    /// one team playing an FCS team, never an exempt team, with its byes the weeks before and after, while the others play
+    /// one another the weeks before and after. Then, for the whole season, any game
     /// after week <see cref="ScheduleBase.LastRegularSeasonWeek"/>. Changes nothing.
     /// </summary>
     internal static class ConferenceAudit
@@ -93,7 +94,7 @@ namespace ScheduleMaker
                     }
                 }
 
-                // the bye week: one team plays, against an FCS team, and has the next week off; everyone else is off
+                // the bye week: one team plays, against an FCS team, and has the weeks before and after off; everyone else is off
                 if (plan.ConferenceByeWeek is int byeWeek)
                 {
                     bool Plays(int team, int week) => games.Any(g => g.Week == week && (g.HomeTeamRow == team || g.AwayTeamRow == team));
@@ -118,9 +119,19 @@ namespace ScheduleMaker
                             found.Add($"the bye week's game isn't against an FCS team: {Name(game.AwayTeamRow)} at {Name(game.HomeTeamRow)}");
                         }
 
-                        if (playing.Count == 1 && Plays(team, byeWeek + 1))
+                        foreach (var next in new[] { byeWeek - 1, byeWeek + 1 }.Where(w => playing.Count == 1 && Plays(team, w)))
                         {
-                            found.Add($"{Name(team)} plays in the bye week ({byeWeek}) and the week after; its bye belongs the week after");
+                            found.Add($"{Name(team)} plays in the bye week ({byeWeek}) and week {next}; its byes belong the weeks before and after");
+                        }
+                    }
+
+                    // the teams off in the bye week play one another the weeks before and after
+                    var around = new[] { byeWeek - 1, byeWeek + 1 }.Where(w => w >= 0 && w <= ScheduleBase.LastRegularSeasonWeek).ToList();
+                    foreach (var team in teams.Except(playing.Count == 1 ? playing : new List<int>()).OrderBy(Name))
+                    {
+                        foreach (var week in around.Where(w => !conferenceGames.Any(g => g.Week == w && (g.HomeTeamRow == team || g.AwayTeamRow == team))))
+                        {
+                            found.Add($"{Name(team)} has no conference game in week {week}; the teams off in the bye week ({byeWeek}) play one another the weeks before and after");
                         }
                     }
                 }

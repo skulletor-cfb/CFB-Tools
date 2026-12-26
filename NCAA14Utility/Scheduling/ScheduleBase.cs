@@ -376,8 +376,9 @@ namespace NCAA14Utility.Scheduling
 
         /// <summary>
         /// A week the conference takes off: no conference games, every team has a bye except one, which plays its FCS game
-        /// that week and has its bye the week after (how an odd-sized conference fits the week in). Null when the
-        /// conference plays through.
+        /// that week and has its byes the weeks before and after (how an odd-sized conference fits the week in: that team is
+        /// the odd one out of the weeks around it, when every other team plays a conference game). Null when the conference
+        /// plays through.
         /// </summary>
         public virtual int? ConferenceByeWeek => null;
 
